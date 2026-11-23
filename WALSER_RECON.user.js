@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1119.1804
+// @version      2026.1123.1228
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -6282,8 +6282,8 @@ if(window.location.pathname==='/catalog'){
 
 });
 
-// ===== ReconVision → PartsTech Pre-Loader v9.18  (PRELOADER.js) =====
-WR.add('preloader', 'ReconVision → PartsTech Pre-Loader', '9.18', ['https://app.reconvision.com/work_orders/*/edit', 'https://app.partstech.com/*'], 'document-idle',
+// ===== ReconVision → PartsTech Pre-Loader v9.19  (PRELOADER.js) =====
+WR.add('preloader', 'ReconVision → PartsTech Pre-Loader', '9.19', ['https://app.reconvision.com/work_orders/*/edit', 'https://app.partstech.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 // Storage cleanup: delete old tab-claim records (older than 1 hour).
@@ -6419,7 +6419,12 @@ function scrapeVIN() {
   return m ? m[0] : null;
 }
 
-function getMechanicalContainer() {
+// Return EVERY Mechanical Repairs container on the page. An RO can be split
+// into more than one -- e.g. "Heavy Line Mechanical Repairs - Team 1" AND
+// "Mechanical Repairs - Team 3" -- and the parts to order live in all of them,
+// so we must gather them all, not just the first.
+function getMechanicalContainers() {
+  const out = [];
   for (const h2 of document.querySelectorAll('h2.collapsible__toggle')) {
     if (/mechanical.?repair/i.test(h2.innerText.trim())) {
       // CONFIRMED (7/9/26): don't grab "whatever comes right after the
@@ -6427,42 +6432,43 @@ function getMechanicalContainer() {
       // inserting its own widget in that exact spot. The header itself
       // already tells us the container's real id via aria-controls
       // (confirmed matches data-target too), so grab it directly by id
-      // instead. This is immune to anything else being inserted nearby,
-      // now or in the future.
+      // instead. This is immune to anything else being inserted nearby.
       const targetId = h2.getAttribute('aria-controls') ||
         (h2.getAttribute('data-target') || '').replace('#', '');
       if (targetId) {
         const el = document.getElementById(targetId);
-        if (el) return el;
+        if (el && !out.includes(el)) out.push(el);
       }
     }
   }
-  return null;
+  return out;
 }
 
 function scrapeJobLines() {
-  const container = getMechanicalContainer();
-  if (!container) return [];
-  const inputs = container.querySelectorAll('input[name*="line_items_attributes"][name$="[name]"]');
+  const containers = getMechanicalContainers();
+  if (!containers.length) return [];
   const seen = new Set(), seenTerms = new Set(), lines = [];
-  inputs.forEach(inp => {
-    const val = (inp.value||'').trim();
-    if (!val || val.length < 3 || seen.has(val) || shouldSkip(val)) return;
-    seen.add(val);
-    const row = inp.closest('tr');
-    let hasQuote = false, lineId = null;
-    if (row) {
-      const pc = row.querySelector('td[class*="parts"]');
-      if (pc) hasQuote = parseFloat(pc.innerText.replace(/[$,\s]/g,'')) > 0;
-      lineId = row.getAttribute('data-service-id');
-    }
-    const terms = getTerms(val);
-    const newTerms = terms.filter(t => !seenTerms.has(t));
-    // Always add to lines for Job Lines display, even if search terms are
-    // duplicates (e.g. Front AND Rear brakes both need to show). Only the
-    // search queue deduplicates terms so we don't search the same part twice.
-    newTerms.forEach(t => seenTerms.add(t));
-    lines.push({name:val, hasQuote, lineId, partNumbers:[], _terms: newTerms});
+  containers.forEach(container => {
+    const inputs = container.querySelectorAll('input[name*="line_items_attributes"][name$="[name]"]');
+    inputs.forEach(inp => {
+      const val = (inp.value||'').trim();
+      if (!val || val.length < 3 || seen.has(val) || shouldSkip(val)) return;
+      seen.add(val);
+      const row = inp.closest('tr');
+      let hasQuote = false, lineId = null;
+      if (row) {
+        const pc = row.querySelector('td[class*="parts"]');
+        if (pc) hasQuote = parseFloat(pc.innerText.replace(/[$,\s]/g,'')) > 0;
+        lineId = row.getAttribute('data-service-id');
+      }
+      const terms = getTerms(val);
+      const newTerms = terms.filter(t => !seenTerms.has(t));
+      // Always add to lines for Job Lines display, even if search terms are
+      // duplicates (e.g. Front AND Rear brakes both need to show). Only the
+      // search queue deduplicates terms so we don't search the same part twice.
+      newTerms.forEach(t => seenTerms.add(t));
+      lines.push({name:val, hasQuote, lineId, partNumbers:[], _terms: newTerms});
+    });
   });
   return lines;
 }
