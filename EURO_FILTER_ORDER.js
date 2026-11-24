@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RV Euro Filter Order
 // @namespace    http://tampermonkey.net/
-// @version      1.6
+// @version      1.7
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/EURO_FILTER_ORDER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/EURO_FILTER_ORDER.js
@@ -314,7 +314,7 @@ function tkShowVinBanner(data) {
 function tkOpenEmail(vendor, vin) {
   const toAddresses = vendor.email + ',' + RECON_OUT_PARTS;
   const subject = 'FILTER ORDER - ' + vin;
-  const body = 'NEED TO ORDER\n\nAIR/OIL/CABIN FILTERS\n\nPO: ';
+  const body = 'NEED TO ORDER\n\nAIR/OIL/CABIN FILTERS\n\nOIL DRAIN PLUG AND GASKET\n\nPO: ';
   const url = 'https://outlook.cloud.microsoft/mail/deeplink/compose?to='
     + encodeURIComponent(toAddresses)
     + '&subject=' + encodeURIComponent(subject)

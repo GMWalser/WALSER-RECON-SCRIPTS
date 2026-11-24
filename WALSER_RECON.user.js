@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1123.1228
+// @version      2026.1124.1239
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -9591,8 +9591,8 @@ log('v1.3 loaded');
 })();
 });
 
-// ===== RV Euro Filter Order v1.6  (EURO_FILTER_ORDER.js) =====
-WR.add('euro_filter', 'RV Euro Filter Order', '1.6', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.tekioncloud.com/*'], 'document-idle',
+// ===== RV Euro Filter Order v1.7  (EURO_FILTER_ORDER.js) =====
+WR.add('euro_filter', 'RV Euro Filter Order', '1.7', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.tekioncloud.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -9896,7 +9896,7 @@ function tkShowVinBanner(data) {
 function tkOpenEmail(vendor, vin) {
   const toAddresses = vendor.email + ',' + RECON_OUT_PARTS;
   const subject = 'FILTER ORDER - ' + vin;
-  const body = 'NEED TO ORDER\n\nAIR/OIL/CABIN FILTERS\n\nPO: ';
+  const body = 'NEED TO ORDER\n\nAIR/OIL/CABIN FILTERS\n\nOIL DRAIN PLUG AND GASKET\n\nPO: ';
   const url = 'https://outlook.cloud.microsoft/mail/deeplink/compose?to='
     + encodeURIComponent(toAddresses)
     + '&subject=' + encodeURIComponent(subject)
