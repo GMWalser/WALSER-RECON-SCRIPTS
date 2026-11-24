@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1124.1239
+// @version      2026.1124.2005
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -22,6 +22,7 @@
 // @match        https://app.reconvision.com/departments/*
 // @match        https://app.reconvision.com/departments/28149*
 // @match        https://app.reconvision.com/departments/3130*
+// @match        https://app.reconvision.com/departments/3136*
 // @match        https://app.reconvision.com/work_orders/*
 // @match        https://app.reconvision.com/departments/3127*
 // @match        https://app.reconvision.com/departments/3139*
@@ -9419,8 +9420,8 @@ waitForReady(init);
 
 });
 
-// ===== Picked Up Filter Order v1.4  (PICKED_UP_FILTER_ORDER.js) =====
-WR.add('picked_up_filter', 'Picked Up Filter Order', '1.4', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.reconvision.com/work_orders/*/edit*'], 'document-idle',
+// ===== Picked Up Filter Order v1.5  (PICKED_UP_FILTER_ORDER.js) =====
+WR.add('picked_up_filter', 'Picked Up Filter Order', '1.5', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.reconvision.com/departments/3136*', 'https://app.reconvision.com/work_orders/*/edit*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -9584,15 +9585,15 @@ async function doFilters() {
   tekionBtn.click();
 }
 
-if (/^\/departments\/(28149|3130)/.test(location.pathname)) initBucket();
+if (/^\/departments\/(28149|3130|3136)/.test(location.pathname)) initBucket();
 else if (/\/work_orders\/\d+\/edit/.test(location.pathname) && location.hash === HASH_KEY) doFilters();
 
 log('v1.3 loaded');
 })();
 });
 
-// ===== RV Euro Filter Order v1.7  (EURO_FILTER_ORDER.js) =====
-WR.add('euro_filter', 'RV Euro Filter Order', '1.7', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.tekioncloud.com/*'], 'document-idle',
+// ===== RV Euro Filter Order v1.8  (EURO_FILTER_ORDER.js) =====
+WR.add('euro_filter', 'RV Euro Filter Order', '1.8', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.reconvision.com/departments/3136*', 'https://app.tekioncloud.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
