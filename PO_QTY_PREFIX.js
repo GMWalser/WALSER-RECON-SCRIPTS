@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Tekion PO Qty Prefix
 // @namespace    reconclipboard
-// @version      2.2
+// @version      2.3
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
-// @description  On the Tekion PO / SOR parts-fulfillment list, shows "QTY. n" at the end of each Item Name (the SOR Qty for that line) so the qty is in the snippet emailed to dealers. One per line, read per row.
+// @description  On the Tekion PO / SOR parts-fulfillment list, appends "QTY. n" (the SOR Qty) into each Item Name so the qty is in the snippet emailed to dealers. Written into the item-name text itself, so the frozen + scrolling table panes show the same thing and it stays crisp.
 // @match        https://app.tekioncloud.com/parts/ro-sales/*
 // @grant        none
 // @run-at       document-idle
@@ -14,7 +14,7 @@
 (function () {
 'use strict';
 
-const TAG = 'po-qty-suffix';
+const RE = /\s{2,}QTY\.\s*\d+\s*$/;   // our appended tail, for strip/idempotency
 
 function qtyOfRow(nameCell) {
   const rowEl = nameCell.closest('[class*="inputTableRow_row"]') || nameCell.parentElement;
@@ -25,39 +25,18 @@ function qtyOfRow(nameCell) {
 }
 
 function run() {
-  // Old v1.0 marker (went in front of the Description) -- clear it out.
-  document.querySelectorAll('.po-qty-prefix').forEach(e => e.remove());
+  // Remove the old injected-span approach (it blurred on the pane seam).
+  document.querySelectorAll('.po-qty-prefix, .po-qty-suffix').forEach(e => e.remove());
 
-  // The SOR table renders each line in more than one pane (a sticky/frozen copy
-  // plus the scrolling copy), so the same line appears as more than one
-  // itemName cell with the SAME data-navigation-lineid. Tag only the FIRST one
-  // per line and strip the qty off the duplicates, so it shows exactly once.
-  const seen = new Set();
   document.querySelectorAll('[data-test-id*="sorPartListTable-itemName-cell-"]').forEach(nameCell => {
-    const lineId = nameCell.getAttribute('data-navigation-lineid') || nameCell.getAttribute('data-test-id') || '';
     const textEl = nameCell.querySelector('[data-wr-fg="text"]') || nameCell;
-    const existing = textEl.querySelector(':scope > .' + TAG);
+    if (textEl.childElementCount > 0) return;    // only touch a plain text leaf (the part number)
 
-    if (seen.has(lineId)) { if (existing) existing.remove(); return; }   // duplicate render -> no qty
-    seen.add(lineId);
-
+    const cur = textEl.textContent || '';
+    const base = cur.replace(RE, '');            // strip our tail if already there
     const qty = qtyOfRow(nameCell);
-    if (!(qty >= 1)) { if (existing) existing.remove(); return; }
-    const want = 'QTY. ' + qty;
-
-    if (existing) {
-      if (existing.textContent !== want) existing.textContent = want;
-      return;
-    }
-    try {
-      // Inline, right after the part number (clean flow -- absolute positioning
-      // landed it on the frozen/scroll pane seam and blurred).
-      const span = document.createElement('span');
-      span.className = TAG;
-      span.textContent = want;
-      span.style.cssText = 'font-weight:700;margin-left:16px;white-space:nowrap;';
-      textEl.appendChild(span);
-    } catch (e) {}
+    const want = (qty >= 1) ? (base + '    QTY. ' + qty) : base;
+    if (cur !== want) textEl.textContent = want; // only write when it actually changes
   });
 }
 
