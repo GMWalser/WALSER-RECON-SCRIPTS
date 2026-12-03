@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1203.1845
+// @version      2026.1203.2001
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -26,6 +26,7 @@
 // @match        https://app.reconvision.com/work_orders/*
 // @match        https://app.reconvision.com/departments/3127*
 // @match        https://app.reconvision.com/departments/3139*
+// @match        https://app.tekioncloud.com/parts/ro-sales/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -13817,6 +13818,55 @@ setInterval(() => { if (onFulfillment()) scan(); }, 1000);
 if (onFulfillment()) scan();
 
 console.log(LOG, 'v1.0 loaded');
+})();
+
+});
+
+// ===== Tekion PO Qty Prefix v1.0  (PO_QTY_PREFIX.js) =====
+WR.add('po_qty_prefix', 'Tekion PO Qty Prefix', '1.0', ['https://app.tekioncloud.com/parts/ro-sales/*'], 'document-idle',
+function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
+
+(function () {
+'use strict';
+
+const PFX = 'po-qty-prefix';
+
+function run() {
+  document.querySelectorAll('[data-test-id*="sorPartListTable-itemDescription-cell-"]').forEach(descCell => {
+    const m = (descCell.getAttribute('data-test-id') || '').match(/itemDescription-cell-(\d+)-/);
+    if (!m) return;
+    const row = m[1];
+
+    // The SOR Qty cell on the SAME row (…-sorQty-cell-<row>-7).
+    const qtyCell = document.querySelector('[data-test-id$="sorQty-cell-' + row + '-7"]')
+      || document.querySelector('[data-test-id*="sorQty-cell-' + row + '-"]');
+    const qty = qtyCell ? parseInt((qtyCell.textContent || '').replace(/[^0-9]/g, ''), 10) : NaN;
+
+    // The element that actually holds the description text.
+    const textEl = descCell.querySelector('[data-wr-fg="text"]')
+      || descCell.querySelector('[class*="contentEllipsis"]')
+      || descCell;
+
+    const existing = textEl.querySelector(':scope > .' + PFX);
+    if (!(qty >= 1)) { if (existing) existing.remove(); return; }
+    const want = qty + ' - ';
+
+    if (existing) {
+      if (existing.textContent !== want) existing.textContent = want;   // qty changed
+      return;
+    }
+    try {
+      const span = document.createElement('span');
+      span.className = PFX;
+      span.textContent = want;
+      span.style.cssText = 'font-weight:700;';   // same color as the text so it reads naturally
+      textEl.insertBefore(span, textEl.firstChild);
+    } catch (e) {}
+  });
+}
+
+setInterval(run, 700);
+try { new MutationObserver(run).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
 })();
 
 });
