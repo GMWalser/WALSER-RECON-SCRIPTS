@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1203.1443
+// @version      2026.1203.1558
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -10598,8 +10598,8 @@ function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueCh
 
 });
 
-// ===== Tekion Order/Fill Checkboxes v2.1  (ORDER_FILL_CHECKBOXES.js) =====
-WR.add('order_fill', 'Tekion Order/Fill Checkboxes', '2.1', ['https://app.tekioncloud.com/*'], 'document-idle',
+// ===== Tekion Order/Fill Checkboxes v2.2  (ORDER_FILL_CHECKBOXES.js) =====
+WR.add('order_fill', 'Tekion Order/Fill Checkboxes', '2.2', ['https://app.tekioncloud.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -10689,7 +10689,10 @@ async function onToggleFill(cbB, row) {
     // Filling from stock cancels ordering.
     const cbA = row.querySelector('.ofcb-box');
     if (cbA && cbA.checked) { cbA.checked = false; if (p.sorInput) { setNative(p.sorInput, 0); await sleep(120); } }
-    setNative(p.fillInput, origFillOf(row, toInt(p.fillInput.value)));
+    const qty = origFillOf(row, toInt(p.fillInput.value));
+    setNative(p.fillInput, qty);
+    // antd sometimes ignores the first programmatic set -- re-apply until it sticks.
+    for (let i = 0; i < 3 && toInt(p.fillInput.value) !== qty; i++) { await sleep(120); setNative(p.fillInput, qty); }
   } else {
     setNative(p.fillInput, 0);
   }
@@ -10727,6 +10730,17 @@ function mkCheckbox(cls, title, mr) {
 // now. Clear Fill" banner. Fighting that per-row loses, so click Tekion's own
 // "Clear Fill" once per modal open to zero them natively. Skipped once the user
 // has chosen to fill something, so we never wipe their pick.
+// Remember each line's pushed Fill Now qty so the Fill checkbox can restore it.
+function captureOrigFills() {
+  document.querySelectorAll(ROWGROUP_SEL).forEach(row => {
+    const key = partKeyOf(row);
+    const fi = rowParts(row).fillInput;
+    if (!key || !fi) return;
+    const cur = toInt(fi.value);
+    if (cur > 0 && !origFillByPart.has(key)) origFillByPart.set(key, cur);
+  });
+}
+
 let clearFillDone = false;
 function maybeClearFill(onModal) {
   if (!onModal) { clearFillDone = false; return; }   // modal closed -> reset for next open
@@ -10734,6 +10748,7 @@ function maybeClearFill(onModal) {
   const cf = [...document.querySelectorAll('a,button,span,div')]
     .find(e => e.children.length === 0 && (e.textContent || '').trim().toLowerCase() === 'clear fill');
   if (!cf) return;
+  captureOrigFills();                 // grab the pushed qtys BEFORE Clear Fill zeroes them
   (cf.closest('a,button,[role="button"]') || cf).click();
   clearFillDone = true;
   log('Clicked native "Clear Fill" to zero pushed-to-fill quantities.');
@@ -10790,7 +10805,7 @@ function inject() {
 setInterval(inject, 700);
 new MutationObserver(inject).observe(document.body, { childList: true, subtree: true });
 
-log('v2.1 loaded');
+log('v2.2 loaded');
 })();
 
 });
