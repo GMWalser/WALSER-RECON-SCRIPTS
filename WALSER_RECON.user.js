@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1203.1433
+// @version      2026.1203.1443
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -10598,8 +10598,8 @@ function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueCh
 
 });
 
-// ===== Tekion Order/Fill Checkboxes v2.0  (ORDER_FILL_CHECKBOXES.js) =====
-WR.add('order_fill', 'Tekion Order/Fill Checkboxes', '2.0', ['https://app.tekioncloud.com/*'], 'document-idle',
+// ===== Tekion Order/Fill Checkboxes v2.1  (ORDER_FILL_CHECKBOXES.js) =====
+WR.add('order_fill', 'Tekion Order/Fill Checkboxes', '2.1', ['https://app.tekioncloud.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -10640,7 +10640,9 @@ function rowParts(row) {
   const saleEl = row.querySelector('[data-test-id*="orderFillTable-saleQty-cell-"] #saleQty')
     || row.querySelector('[data-test-id*="orderFillTable-saleQty-cell-"]');
   const sorInput = row.querySelector('input#sqnpQty');
-  const fillInput = row.querySelector('input[id^="deliverNow"]');
+  const fillCell = row.querySelector('[data-test-id*="orderFillTable-deliverNow-cell-"]');
+  // Field id ("deliverNow_...") isn't reliable across flows -- find it by its cell.
+  const fillInput = (fillCell && fillCell.querySelector('input')) || row.querySelector('input[id^="deliverNow"]');
   const partCell = row.querySelector('[data-test-id*="orderFillTable-part-cell-"]');
   const deliveredCell = row.querySelector('[data-test-id*="orderFillTable-delivered-cell-"]');
   const saleQty = saleEl ? toInt(saleEl.textContent) : NaN;
@@ -10664,7 +10666,7 @@ function origFillOf(row, fallback) {
 // auto-filled qty the first time it appears, then zeroes it. If Tekion ever
 // re-fills it back to that same auto qty and neither checkbox is set, zero again.
 function autoZeroFill(row) {
-  const fi = row.querySelector('input[id^="deliverNow"]');
+  const fi = rowParts(row).fillInput;
   const key = partKeyOf(row);
   if (!fi || !key) return;
   const cur = toInt(fi.value);
@@ -10720,12 +10722,31 @@ function mkCheckbox(cls, title, mr) {
   return cb;
 }
 
+// Some flows (checking parts in on a PO, then auto-opening the RO) PUSH the hold
+// quantities into Fill Now and show a "Hold quantities have been pushed to fill
+// now. Clear Fill" banner. Fighting that per-row loses, so click Tekion's own
+// "Clear Fill" once per modal open to zero them natively. Skipped once the user
+// has chosen to fill something, so we never wipe their pick.
+let clearFillDone = false;
+function maybeClearFill(onModal) {
+  if (!onModal) { clearFillDone = false; return; }   // modal closed -> reset for next open
+  if (clearFillDone || document.querySelector('.ofcb-fill:checked')) return;
+  const cf = [...document.querySelectorAll('a,button,span,div')]
+    .find(e => e.children.length === 0 && (e.textContent || '').trim().toLowerCase() === 'clear fill');
+  if (!cf) return;
+  (cf.closest('a,button,[role="button"]') || cf).click();
+  clearFillDone = true;
+  log('Clicked native "Clear Fill" to zero pushed-to-fill quantities.');
+}
+
 // --- inject ---------------------------------------------------------
 let loggedNoKind = false;
 
 function inject() {
   const title = document.querySelector(TITLE_SEL);
-  if (!title || !/order\s*\/\s*fill/i.test(title.textContent || '')) return;
+  const onModal = !!(title && /order\s*\/\s*fill/i.test(title.textContent || ''));
+  maybeClearFill(onModal);
+  if (!onModal) return;
 
   document.querySelectorAll(HEADER_SEL).forEach(header => {
     const kind = sectionKind(header);
@@ -10769,7 +10790,7 @@ function inject() {
 setInterval(inject, 700);
 new MutationObserver(inject).observe(document.body, { childList: true, subtree: true });
 
-log('v2.0 loaded');
+log('v2.1 loaded');
 })();
 
 });
