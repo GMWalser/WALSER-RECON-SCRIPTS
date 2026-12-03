@@ -196,23 +196,43 @@ function injectBadges() {
 // moved, so PartsTech's React re-renders don't fight it. Cards without data keep
 // order 0 and stay below. Re-applied each pass in case React rewrites styles.
 function reorderByProbability() {
-  const seenParents = new Set();
-  document.querySelectorAll('.prob-badge').forEach(badge => {
-    const card = badge.closest('li') || badge.closest('[class*="product"]') || badge.closest('[class*="card"]');
-    if (!card || !card.parentElement) return;
+  const badges = [...document.querySelectorAll('.prob-badge')];
+  if (!badges.length) return;
+
+  // Find the results list = the smallest element that contains every badge.
+  // (PartsTech cards carry data-testid="product"; classes are obfuscated hashes,
+  // so we locate the list structurally instead of by class name.)
+  let container;
+  if (badges.length === 1) {
+    const card = badges[0].closest('[data-testid="product"]') || badges[0].closest('li');
+    container = card ? card.parentElement : null;
+  } else {
+    container = badges[0];
+    while (container && !badges.every(b => container.contains(b))) container = container.parentElement;
+  }
+  if (!container) return;
+
+  // Order the container's DIRECT child that holds each badge (the result row).
+  let any = false;
+  badges.forEach(badge => {
+    let row = badge;
+    while (row.parentElement && row.parentElement !== container) row = row.parentElement;
+    if (row.parentElement !== container) return;
     const m = (badge.textContent || '').match(/(\d+)%/);
     const pct = m ? parseInt(m[1], 10) : 0;
     const ord = String(-pct);                 // higher % -> lower order number -> higher on the page
-    if (card.style.order !== ord) card.style.order = ord;
-    const parent = card.parentElement;
-    if (!seenParents.has(parent)) {
-      seenParents.add(parent);
-      if (getComputedStyle(parent).display.indexOf('flex') === -1) {
-        parent.style.display = 'flex';
-        parent.style.flexDirection = 'column';
-      }
-    }
+    if (row.style.order !== ord) row.style.order = ord;
+    any = true;
   });
+  if (!any) return;
+
+  // Enable ordering on the container. `order` works in both flex and grid, so
+  // only force flex-column when it is neither (a plain block list).
+  const disp = getComputedStyle(container).display;
+  if (!/flex|grid/.test(disp)) {
+    container.style.display = 'flex';
+    container.style.flexDirection = 'column';
+  }
 }
 
 let badgeTimer = null;
