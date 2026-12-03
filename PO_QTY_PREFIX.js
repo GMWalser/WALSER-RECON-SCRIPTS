@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Tekion PO Qty Prefix
 // @namespace    reconclipboard
-// @version      1.0
+// @version      2.0
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
-// @description  On the Tekion PO / SOR parts-fulfillment list, shows the SOR Qty in front of each Description (e.g. "2 - MAT - SIDE STEP") so the qty is in the snippet you email dealers, without typing it in by hand.
+// @description  On the Tekion PO / SOR parts-fulfillment list, shows "QTY. n" at the end of each Item Name (the SOR Qty for that line), so the qty is in the snippet you email dealers without typing it by hand. Reads the qty per row, so multiple POs on screen stay correct.
 // @match        https://app.tekioncloud.com/parts/ro-sales/*
 // @grant        none
 // @run-at       document-idle
@@ -14,27 +14,30 @@
 (function () {
 'use strict';
 
-const PFX = 'po-qty-prefix';
+const TAG = 'po-qty-suffix';
+
+function qtyOfRow(rowEl) {
+  // SOR Qty cell for THIS row only (scoped to the row -- never page-wide, so
+  // several POs on screen can't read each other's quantities).
+  const qtyCell = rowEl.querySelector('[data-test-id*="sorPartListTable-sorQty-cell-"]');
+  if (!qtyCell) return NaN;
+  const t = qtyCell.querySelector('[data-wr-fg="text"]') || qtyCell;
+  return parseInt((t.textContent || '').replace(/[^0-9]/g, ''), 10);
+}
 
 function run() {
-  document.querySelectorAll('[data-test-id*="sorPartListTable-itemDescription-cell-"]').forEach(descCell => {
-    const m = (descCell.getAttribute('data-test-id') || '').match(/itemDescription-cell-(\d+)-/);
-    if (!m) return;
-    const row = m[1];
+  // Clean up the old v1.0 marker that used to go in front of the Description.
+  document.querySelectorAll('.po-qty-prefix').forEach(e => e.remove());
 
-    // The SOR Qty cell on the SAME row (…-sorQty-cell-<row>-7).
-    const qtyCell = document.querySelector('[data-test-id$="sorQty-cell-' + row + '-7"]')
-      || document.querySelector('[data-test-id*="sorQty-cell-' + row + '-"]');
-    const qty = qtyCell ? parseInt((qtyCell.textContent || '').replace(/[^0-9]/g, ''), 10) : NaN;
+  document.querySelectorAll('[class*="inputTableRow_row"]').forEach(rowEl => {
+    const nameCell = rowEl.querySelector('[data-test-id*="sorPartListTable-itemName-cell-"]');
+    if (!nameCell) return;
+    const qty = qtyOfRow(rowEl);
+    const textEl = nameCell.querySelector('[data-wr-fg="text"]') || nameCell;
+    const existing = textEl.querySelector(':scope > .' + TAG);
 
-    // The element that actually holds the description text.
-    const textEl = descCell.querySelector('[data-wr-fg="text"]')
-      || descCell.querySelector('[class*="contentEllipsis"]')
-      || descCell;
-
-    const existing = textEl.querySelector(':scope > .' + PFX);
     if (!(qty >= 1)) { if (existing) existing.remove(); return; }
-    const want = qty + ' - ';
+    const want = ' QTY. ' + qty;
 
     if (existing) {
       if (existing.textContent !== want) existing.textContent = want;   // qty changed
@@ -42,10 +45,10 @@ function run() {
     }
     try {
       const span = document.createElement('span');
-      span.className = PFX;
+      span.className = TAG;
       span.textContent = want;
-      span.style.cssText = 'font-weight:700;';   // same color as the text so it reads naturally
-      textEl.insertBefore(span, textEl.firstChild);
+      span.style.cssText = 'font-weight:700;margin-left:14px;';
+      textEl.appendChild(span);
     } catch (e) {}
   });
 }
