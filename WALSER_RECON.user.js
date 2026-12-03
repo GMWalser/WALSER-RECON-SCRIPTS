@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1203.2013
+// @version      2026.1203.2022
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -13822,8 +13822,8 @@ console.log(LOG, 'v1.0 loaded');
 
 });
 
-// ===== Tekion PO Qty Prefix v2.0  (PO_QTY_PREFIX.js) =====
-WR.add('po_qty_prefix', 'Tekion PO Qty Prefix', '2.0', ['https://app.tekioncloud.com/parts/ro-sales/*'], 'document-idle',
+// ===== Tekion PO Qty Prefix v2.1  (PO_QTY_PREFIX.js) =====
+WR.add('po_qty_prefix', 'Tekion PO Qty Prefix', '2.1', ['https://app.tekioncloud.com/parts/ro-sales/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -13831,38 +13831,46 @@ function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueCh
 
 const TAG = 'po-qty-suffix';
 
-function qtyOfRow(rowEl) {
-  // SOR Qty cell for THIS row only (scoped to the row -- never page-wide, so
-  // several POs on screen can't read each other's quantities).
-  const qtyCell = rowEl.querySelector('[data-test-id*="sorPartListTable-sorQty-cell-"]');
+function qtyOfRow(nameCell) {
+  const rowEl = nameCell.closest('[class*="inputTableRow_row"]') || nameCell.parentElement;
+  const qtyCell = rowEl && rowEl.querySelector('[data-test-id*="sorPartListTable-sorQty-cell-"]');
   if (!qtyCell) return NaN;
   const t = qtyCell.querySelector('[data-wr-fg="text"]') || qtyCell;
   return parseInt((t.textContent || '').replace(/[^0-9]/g, ''), 10);
 }
 
 function run() {
-  // Clean up the old v1.0 marker that used to go in front of the Description.
+  // Old v1.0 marker (went in front of the Description) -- clear it out.
   document.querySelectorAll('.po-qty-prefix').forEach(e => e.remove());
 
-  document.querySelectorAll('[class*="inputTableRow_row"]').forEach(rowEl => {
-    const nameCell = rowEl.querySelector('[data-test-id*="sorPartListTable-itemName-cell-"]');
-    if (!nameCell) return;
-    const qty = qtyOfRow(rowEl);
+  // The SOR table renders each line in more than one pane (a sticky/frozen copy
+  // plus the scrolling copy), so the same line appears as more than one
+  // itemName cell with the SAME data-navigation-lineid. Tag only the FIRST one
+  // per line and strip the qty off the duplicates, so it shows exactly once.
+  const seen = new Set();
+  document.querySelectorAll('[data-test-id*="sorPartListTable-itemName-cell-"]').forEach(nameCell => {
+    const lineId = nameCell.getAttribute('data-navigation-lineid') || nameCell.getAttribute('data-test-id') || '';
     const textEl = nameCell.querySelector('[data-wr-fg="text"]') || nameCell;
     const existing = textEl.querySelector(':scope > .' + TAG);
 
+    if (seen.has(lineId)) { if (existing) existing.remove(); return; }   // duplicate render -> no qty
+    seen.add(lineId);
+
+    const qty = qtyOfRow(nameCell);
     if (!(qty >= 1)) { if (existing) existing.remove(); return; }
-    const want = ' QTY. ' + qty;
+    const want = 'QTY. ' + qty;
 
     if (existing) {
-      if (existing.textContent !== want) existing.textContent = want;   // qty changed
+      if (existing.textContent !== want) existing.textContent = want;
       return;
     }
     try {
+      // Right end of the Item Name cell, out of the way of the part number.
+      if (!textEl.style.position) textEl.style.position = 'relative';
       const span = document.createElement('span');
       span.className = TAG;
       span.textContent = want;
-      span.style.cssText = 'font-weight:700;margin-left:14px;';
+      span.style.cssText = 'position:absolute;right:10px;top:0;font-weight:700;white-space:nowrap;';
       textEl.appendChild(span);
     } catch (e) {}
   });
