@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PartsTech Queue Navigator
 // @namespace    reconclipboard
-// @version      17.3
+// @version      17.4
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NAVIGATOR.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NAVIGATOR.js
@@ -186,6 +186,31 @@ function injectBadges() {
       stockRow.appendChild(badge);
     } else {
       el.insertAdjacentElement('afterend', badge);
+    }
+  });
+  reorderByProbability();
+}
+
+// Float every result card that has probability data to the TOP of the list,
+// highest "% sold" first. Done purely with CSS flex `order` -- no DOM nodes are
+// moved, so PartsTech's React re-renders don't fight it. Cards without data keep
+// order 0 and stay below. Re-applied each pass in case React rewrites styles.
+function reorderByProbability() {
+  const seenParents = new Set();
+  document.querySelectorAll('.prob-badge').forEach(badge => {
+    const card = badge.closest('li') || badge.closest('[class*="product"]') || badge.closest('[class*="card"]');
+    if (!card || !card.parentElement) return;
+    const m = (badge.textContent || '').match(/(\d+)%/);
+    const pct = m ? parseInt(m[1], 10) : 0;
+    const ord = String(-pct);                 // higher % -> lower order number -> higher on the page
+    if (card.style.order !== ord) card.style.order = ord;
+    const parent = card.parentElement;
+    if (!seenParents.has(parent)) {
+      seenParents.add(parent);
+      if (getComputedStyle(parent).display.indexOf('flex') === -1) {
+        parent.style.display = 'flex';
+        parent.style.flexDirection = 'column';
+      }
     }
   });
 }

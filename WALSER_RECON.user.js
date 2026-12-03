@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1203.1347
+// @version      2026.1203.1423
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -5838,8 +5838,8 @@ if (IS_RECONVISION) {
 
 });
 
-// ===== PartsTech Queue Navigator v17.3  (NAVIGATOR.js) =====
-WR.add('navigator', 'PartsTech Queue Navigator', '17.3', ['https://app.partstech.com/*'], 'document-idle',
+// ===== PartsTech Queue Navigator v17.4  (NAVIGATOR.js) =====
+WR.add('navigator', 'PartsTech Queue Navigator', '17.4', ['https://app.partstech.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -6016,6 +6016,31 @@ function injectBadges() {
       stockRow.appendChild(badge);
     } else {
       el.insertAdjacentElement('afterend', badge);
+    }
+  });
+  reorderByProbability();
+}
+
+// Float every result card that has probability data to the TOP of the list,
+// highest "% sold" first. Done purely with CSS flex `order` -- no DOM nodes are
+// moved, so PartsTech's React re-renders don't fight it. Cards without data keep
+// order 0 and stay below. Re-applied each pass in case React rewrites styles.
+function reorderByProbability() {
+  const seenParents = new Set();
+  document.querySelectorAll('.prob-badge').forEach(badge => {
+    const card = badge.closest('li') || badge.closest('[class*="product"]') || badge.closest('[class*="card"]');
+    if (!card || !card.parentElement) return;
+    const m = (badge.textContent || '').match(/(\d+)%/);
+    const pct = m ? parseInt(m[1], 10) : 0;
+    const ord = String(-pct);                 // higher % -> lower order number -> higher on the page
+    if (card.style.order !== ord) card.style.order = ord;
+    const parent = card.parentElement;
+    if (!seenParents.has(parent)) {
+      seenParents.add(parent);
+      if (getComputedStyle(parent).display.indexOf('flex') === -1) {
+        parent.style.display = 'flex';
+        parent.style.flexDirection = 'column';
+      }
     }
   });
 }
