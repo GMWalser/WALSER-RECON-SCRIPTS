@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tekion PO Qty Prefix
 // @namespace    reconclipboard
-// @version      2.1
+// @version      2.2
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
@@ -50,12 +50,12 @@ function run() {
       return;
     }
     try {
-      // Right end of the Item Name cell, out of the way of the part number.
-      if (!textEl.style.position) textEl.style.position = 'relative';
+      // Inline, right after the part number (clean flow -- absolute positioning
+      // landed it on the frozen/scroll pane seam and blurred).
       const span = document.createElement('span');
       span.className = TAG;
       span.textContent = want;
-      span.style.cssText = 'position:absolute;right:10px;top:0;font-weight:700;white-space:nowrap;';
+      span.style.cssText = 'font-weight:700;margin-left:16px;white-space:nowrap;';
       textEl.appendChild(span);
     } catch (e) {}
   });

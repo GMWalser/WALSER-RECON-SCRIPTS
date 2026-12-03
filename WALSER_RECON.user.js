@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1203.2022
+// @version      2026.1203.2024
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -13822,8 +13822,8 @@ console.log(LOG, 'v1.0 loaded');
 
 });
 
-// ===== Tekion PO Qty Prefix v2.1  (PO_QTY_PREFIX.js) =====
-WR.add('po_qty_prefix', 'Tekion PO Qty Prefix', '2.1', ['https://app.tekioncloud.com/parts/ro-sales/*'], 'document-idle',
+// ===== Tekion PO Qty Prefix v2.2  (PO_QTY_PREFIX.js) =====
+WR.add('po_qty_prefix', 'Tekion PO Qty Prefix', '2.2', ['https://app.tekioncloud.com/parts/ro-sales/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -13865,12 +13865,12 @@ function run() {
       return;
     }
     try {
-      // Right end of the Item Name cell, out of the way of the part number.
-      if (!textEl.style.position) textEl.style.position = 'relative';
+      // Inline, right after the part number (clean flow -- absolute positioning
+      // landed it on the frozen/scroll pane seam and blurred).
       const span = document.createElement('span');
       span.className = TAG;
       span.textContent = want;
-      span.style.cssText = 'position:absolute;right:10px;top:0;font-weight:700;white-space:nowrap;';
+      span.style.cssText = 'font-weight:700;margin-left:16px;white-space:nowrap;';
       textEl.appendChild(span);
     } catch (e) {}
   });
