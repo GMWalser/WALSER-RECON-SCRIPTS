@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Tekion Order/Fill Checkboxes
 // @namespace    reconclipboard
-// @version      1.0
+// @version      2.0
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ORDER_FILL_CHECKBOXES.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ORDER_FILL_CHECKBOXES.js
-// @description  On Tekion's "Order / Fill" screen, adds a checkbox to each part line. Checked = copy Sale Qty into the SOR Qty field (and zero Fill Now on "Ready to be Filled" lines). Unchecked = put it back.
+// @description  On Tekion's "Order / Fill" screen: every in-stock "Ready to be Filled" line is auto-zeroed so nothing fills until you say so. A checkbox to the RIGHT of Fill Now pops the original qty back in (fill from stock). The SOR checkbox on the left orders it instead (Fill Now 0, SOR Qty = Sale Qty). The two are mutually exclusive.
 // @match        https://app.tekioncloud.com/*
 // @grant        none
 // @run-at       document-idle
@@ -31,6 +31,7 @@ function setNative(input, value) {
   input.blur();
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const toInt = v => parseInt(String(v == null ? '' : v).replace(/[^0-9-]/g, ''), 10) || 0;
 
 function sectionKind(headerEl) {
   const own = (headerEl.innerText || '').toLowerCase();
@@ -50,42 +51,82 @@ function rowParts(row) {
   const sorInput = row.querySelector('input#sqnpQty');
   const fillInput = row.querySelector('input[id^="deliverNow"]');
   const partCell = row.querySelector('[data-test-id*="orderFillTable-part-cell-"]');
-  const saleQty = saleEl ? parseInt((saleEl.textContent || '').replace(/[^0-9-]/g, ''), 10) : NaN;
-  return { saleQty, sorInput, fillInput, partCell };
+  const deliveredCell = row.querySelector('[data-test-id*="orderFillTable-delivered-cell-"]');
+  const saleQty = saleEl ? toInt(saleEl.textContent) : NaN;
+  return { saleQty, sorInput, fillInput, partCell, deliveredCell };
 }
 
-// --- the checkbox action -------------------------------------------
-async function onToggle(cb, row, kind) {
-  const p = rowParts(row);
-  if (!(p.saleQty >= 0) || !p.sorInput) {
-    log('Could not read this line (saleQty:', p.saleQty, '| SOR input found:', !!p.sorInput, ') -- nothing changed.');
-    cb.checked = !cb.checked;
+// Original Fill Now qty (what Tekion auto-filled from stock), kept by part so it
+// survives React re-rendering the row. The Fill checkbox restores this value.
+const origFillByPart = new Map();
+function partKeyOf(row) {
+  const pc = row.querySelector('[data-test-id*="orderFillTable-part-cell-"]');
+  return pc ? pc.textContent.trim().slice(0, 60) : null;
+}
+function origFillOf(row, fallback) {
+  const key = partKeyOf(row);
+  if (key && origFillByPart.has(key)) return origFillByPart.get(key);
+  return fallback || 0;
+}
+
+// Keep in-stock Fill Now at 0 until a checkbox asks otherwise. Captures Tekion's
+// auto-filled qty the first time it appears, then zeroes it. If Tekion ever
+// re-fills it back to that same auto qty and neither checkbox is set, zero again.
+function autoZeroFill(row) {
+  const fi = row.querySelector('input[id^="deliverNow"]');
+  const key = partKeyOf(row);
+  if (!fi || !key) return;
+  const cur = toInt(fi.value);
+  const filling = !!(row.querySelector('.ofcb-fill') && row.querySelector('.ofcb-fill').checked);
+  const ordering = !!(row.querySelector('.ofcb-box') && row.querySelector('.ofcb-box').checked);
+  if (!origFillByPart.has(key)) {
+    if (cur > 0) { origFillByPart.set(key, cur); setNative(fi, 0); }
     return;
   }
-  const partText = p.partCell ? p.partCell.textContent.trim().slice(0, 40) : '(part)';
+  const orig = origFillByPart.get(key);
+  if (orig > 0 && cur === orig && !filling && !ordering) setNative(fi, 0); // Tekion re-filled -> re-zero
+}
 
-  if (cb.checked) {
+// --- checkbox actions ----------------------------------------------
+// RIGHT checkbox: fill this one from stock (restore the original qty).
+async function onToggleFill(cbB, row) {
+  const p = rowParts(row);
+  if (!p.fillInput) { cbB.checked = !cbB.checked; return; }
+  if (cbB.checked) {
+    // Filling from stock cancels ordering.
+    const cbA = row.querySelector('.ofcb-box');
+    if (cbA && cbA.checked) { cbA.checked = false; if (p.sorInput) { setNative(p.sorInput, 0); await sleep(120); } }
+    setNative(p.fillInput, origFillOf(row, toInt(p.fillInput.value)));
+  } else {
+    setNative(p.fillInput, 0);
+  }
+}
+
+// LEFT checkbox: order this instead of filling from stock.
+async function onToggleSOR(cbA, row, kind) {
+  const p = rowParts(row);
+  if (!(p.saleQty >= 0) || !p.sorInput) { cbA.checked = !cbA.checked; return; }
+  if (cbA.checked) {
     if (kind === 'ready' && p.fillInput) {
-      cb.dataset.origFill = p.fillInput.value || '0';
+      const cbB = row.querySelector('.ofcb-fill');
+      if (cbB) cbB.checked = false;        // ordering cancels filling
       setNative(p.fillInput, 0);
-      await sleep(200); // let Tekion react to the zeroed Fill Now before the SOR field
+      await sleep(150);
     }
     setNative(p.sorInput, p.saleQty);
-    await sleep(150);
-    log(kind === 'ready' ? 'Fill Now -> 0 and' : '', 'SOR Qty ->', p.saleQty, 'for', partText,
-      '| SOR field now reads:', JSON.stringify(p.sorInput.value),
-      p.fillInput ? '| Fill Now reads: ' + JSON.stringify(p.fillInput.value) : '');
-    if (String(p.sorInput.value) !== String(p.saleQty)) {
-      log('WARNING: SOR field did not keep the value (it may be locked on this line).');
-    }
   } else {
     setNative(p.sorInput, 0);
-    if (kind === 'ready' && p.fillInput && cb.dataset.origFill !== undefined) {
-      await sleep(150);
-      setNative(p.fillInput, cb.dataset.origFill);
-    }
-    log('Unchecked', partText, '-> SOR Qty 0' + (kind === 'ready' ? ', Fill Now restored to ' + cb.dataset.origFill : ''));
   }
+}
+
+function mkCheckbox(cls, title, mr) {
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.className = cls;
+  cb.title = title;
+  cb.style.cssText = 'width:16px;height:16px;margin-right:' + (mr || 8) + 'px;cursor:pointer;accent-color:#16a34a;flex:0 0 auto;';
+  ['mousedown', 'mouseup', 'click'].forEach(ev => cb.addEventListener(ev, e => e.stopPropagation()));
+  return cb;
 }
 
 // --- inject ---------------------------------------------------------
@@ -107,19 +148,29 @@ function inject() {
     const scope = header.parentElement;
     if (!scope) return;
     scope.querySelectorAll(ROWGROUP_SEL).forEach(row => {
-      if (row.querySelector('.ofcb-box')) return;
-      const { partCell } = rowParts(row);
-      if (!partCell) return;
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'ofcb-box';
-      cb.title = kind === 'ready'
-        ? 'Order this instead of filling from stock: Fill Now -> 0, SOR Qty -> Sale Qty'
-        : 'Order this: SOR Qty -> Sale Qty';
-      cb.style.cssText = 'width:16px;height:16px;margin-right:8px;cursor:pointer;accent-color:#16a34a;flex:0 0 auto;';
-      ['mousedown', 'mouseup', 'click'].forEach(ev => cb.addEventListener(ev, e => e.stopPropagation()));
-      cb.addEventListener('change', () => onToggle(cb, row, kind));
-      partCell.insertBefore(cb, partCell.firstChild);
+      const p = rowParts(row);
+      if (!p.partCell) return;
+
+      // READY rows: keep Fill Now at 0 and give it the right-side Fill checkbox.
+      if (kind === 'ready') {
+        autoZeroFill(row);                 // zero BEFORE we read Fill Now for the checkbox state
+        if (p.deliveredCell && !p.deliveredCell.querySelector('.ofcb-fill')) {
+          const cbB = mkCheckbox('ofcb-fill', 'Fill this from stock: pop the original qty back into Fill Now', 4);
+          cbB.checked = toInt(p.fillInput && p.fillInput.value) > 0;
+          cbB.addEventListener('change', () => onToggleFill(cbB, row));
+          p.deliveredCell.insertBefore(cbB, p.deliveredCell.firstChild);
+        }
+      }
+
+      // SOR checkbox on the left (both sections) -- order instead of fill.
+      if (!p.partCell.querySelector('.ofcb-box')) {
+        const cbA = mkCheckbox('ofcb-box', kind === 'ready'
+          ? 'Order this instead of filling from stock: Fill Now -> 0, SOR Qty -> Sale Qty'
+          : 'Order this: SOR Qty -> Sale Qty');
+        cbA.checked = toInt(p.sorInput && p.sorInput.value) > 0;
+        cbA.addEventListener('change', () => onToggleSOR(cbA, row, kind));
+        p.partCell.insertBefore(cbA, p.partCell.firstChild);
+      }
     });
   });
 }
@@ -127,5 +178,5 @@ function inject() {
 setInterval(inject, 700);
 new MutationObserver(inject).observe(document.body, { childList: true, subtree: true });
 
-log('v1.0 loaded');
+log('v2.0 loaded');
 })();
