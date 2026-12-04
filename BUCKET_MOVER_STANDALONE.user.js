@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         ReconVision Bucket Mover (Standalone) - RPF/DPF/PDR/Alloy
+// @name         ReconVision Bucket Mover (Standalone) - RPF/DPF/PDR/Alloy/W-K/Sublet
 // @namespace    reconclipboard
-// @version      1.0
+// @version      1.1
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/BUCKET_MOVER_STANDALONE.user.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/BUCKET_MOVER_STANDALONE.user.js
@@ -80,18 +80,28 @@ try {
 //      DPF - Dealer Preferred Finishes -> work-order-d-p-f-dealer-preferred-finishes
 // We match loosely (substring) so small naming variations don't break it.
 const TRACKED_DEPTS = [
-  { key: 'RPF',   match: /work-order-r[\s-]?p[\s-]?f/i },
-  { key: 'DPF',   match: /work-order-d[\s-]?p[\s-]?f/i },
-  { key: 'PDR',   match: /work-order-pdr\b/i },
-  { key: 'ALLOY', match: /work-order-alloy-wheel/i },
+  { key: 'RPF',    match: /work-order-r[\s-]?p[\s-]?f/i },
+  { key: 'DPF',    match: /work-order-d[\s-]?p[\s-]?f/i },
+  { key: 'PDR',    match: /work-order-pdr\b/i },
+  { key: 'ALLOY',  match: /work-order-alloy-wheel/i },
+  { key: 'WK',     match: /work-order-wayne[\s-]?kole/i, label: 'W/KOLE' },
+  { key: 'SUBLET', match: /work-order-sublet-body-shop/i, label: 'SUBLET' },
 ];
+
+// Short button text per dept (keeps the tag small). Falls back to the key.
+const DEPT_LABELS = {
+  WK: 'W/KOLE',
+  SUBLET: 'SUBLET',
+};
 
 // Confirmed department IDs from "Send to another dept" buttons (data-department-id)
 const DEPT_IDS = {
-  RPF: '3201',   // R P F - Recon Preferred Finishes
-  DPF: '3198',   // D P F - Dealer Preferred Finishes
-  PDR: '3204',   // PDR
-  ALLOY: '3137', // Alloy Wheel
+  RPF: '3201',    // R P F - Recon Preferred Finishes
+  DPF: '3198',    // D P F - Dealer Preferred Finishes
+  PDR: '3204',    // PDR
+  ALLOY: '3137',  // Alloy Wheel
+  WK: '4199',     // Wayne/Kole - Dealer Preferred Finishes
+  SUBLET: '4016', // Sublet Body Shops
 };
 
 const STORAGE_PREFIX = 'rv_bucket_scan_';
@@ -137,10 +147,12 @@ GM_addStyleSafe(`
     position:relative;z-index:50;letter-spacing:.03em;
   }
   .rv-dept-tag:hover { background:#2a2a2a; }
-  .rv-dept-tag.RPF   { border-color:#a855f7;color:#c084fc; }
-  .rv-dept-tag.DPF   { border-color:#3b82f6;color:#60a5fa; }
-  .rv-dept-tag.PDR   { border-color:#f59e0b;color:#fbbf24; }
-  .rv-dept-tag.ALLOY { border-color:#10b981;color:#34d399; }
+  .rv-dept-tag.RPF    { border-color:#a855f7;color:#c084fc; }
+  .rv-dept-tag.DPF    { border-color:#3b82f6;color:#60a5fa; }
+  .rv-dept-tag.PDR    { border-color:#f59e0b;color:#fbbf24; }
+  .rv-dept-tag.ALLOY  { border-color:#10b981;color:#34d399; }
+  .rv-dept-tag.WK     { border-color:#ec4899;color:#f472b6; }
+  .rv-dept-tag.SUBLET { border-color:#06b6d4;color:#22d3ee; }
   .rv-dept-tag-blocked {
     border-color:#7f1d1d !important;color:#f87171 !important;
     text-decoration:line-through;opacity:0.7;cursor:not-allowed;
@@ -457,13 +469,14 @@ function applyHighlights() {
           neededKeys.forEach(key => {
             const isBlockedAlloy = key === 'ALLOY' && entry.tiresBlockAlloy;
 
+            const labelText = DEPT_LABELS[key] || key;
             const tag = document.createElement('button');
             tag.type = 'button';
             tag.className = 'rv-dept-tag ' + key + (isBlockedAlloy ? ' rv-dept-tag-blocked' : '');
-            tag.textContent = key;
+            tag.textContent = labelText;
             tag.title = isBlockedAlloy
               ? 'Alloy Wheel blocked: Mount and Balance tires is not complete yet'
-              : `${key} still incomplete — click to move this vehicle to ${key}`;
+              : `${labelText} still incomplete — click to move this vehicle to ${labelText}`;
             tag.addEventListener('mousedown', (e) => {
               e.stopPropagation();
               e.stopImmediatePropagation();
