@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1204.1355
+// @version      2026.1204.1723
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -13826,14 +13826,15 @@ console.log(LOG, 'v1.0 loaded');
 
 });
 
-// ===== Tekion PO Qty Prefix v2.3  (PO_QTY_PREFIX.js) =====
-WR.add('po_qty_prefix', 'Tekion PO Qty Prefix', '2.3', ['https://app.tekioncloud.com/parts/ro-sales/*'], 'document-idle',
+// ===== Tekion PO Qty Prefix v2.4  (PO_QTY_PREFIX.js) =====
+WR.add('po_qty_prefix', 'Tekion PO Qty Prefix', '2.4', ['https://app.tekioncloud.com/parts/ro-sales/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
 'use strict';
 
-const RE = /\s{2,}QTY\.\s*\d+\s*$/;   // our appended tail, for strip/idempotency
+const TAG_CLASS = 'po-qty-right';
+const RE = /\s{2,}QTY\.\s*\d+\s*$/;   // strip the old inline tail from v2.3, if present
 
 function qtyOfRow(nameCell) {
   const rowEl = nameCell.closest('[class*="inputTableRow_row"]') || nameCell.parentElement;
@@ -13844,18 +13845,37 @@ function qtyOfRow(nameCell) {
 }
 
 function run() {
-  // Remove the old injected-span approach (it blurred on the pane seam).
-  document.querySelectorAll('.po-qty-prefix, .po-qty-suffix').forEach(e => e.remove());
-
   document.querySelectorAll('[data-test-id*="sorPartListTable-itemName-cell-"]').forEach(nameCell => {
-    const textEl = nameCell.querySelector('[data-wr-fg="text"]') || nameCell;
-    if (textEl.childElementCount > 0) return;    // only touch a plain text leaf (the part number)
+    const textEl = nameCell.querySelector('[data-wr-fg="text"]');
+    if (!textEl) return;
 
-    const cur = textEl.textContent || '';
-    const base = cur.replace(RE, '');            // strip our tail if already there
+    // Clean up the old v2.3 approach: strip any " QTY. n" baked into the part number text.
+    const stripped = (textEl.textContent || '').replace(RE, '');
+    if (textEl.textContent !== stripped) textEl.textContent = stripped;
+
     const qty = qtyOfRow(nameCell);
-    const want = (qty >= 1) ? (base + '    QTY. ' + qty) : base;
-    if (cur !== want) textEl.textContent = want; // only write when it actually changes
+    let tag = nameCell.querySelector('.' + TAG_CLASS);
+
+    if (!(qty >= 1)) { if (tag) tag.remove(); return; }
+
+    // Lay the cell out as a row and push the qty to its right edge. margin-left:auto
+    // fills the empty space between the part number and the qty. Normal flow (not
+    // absolute), so the frozen/scroll panes stay crisp.
+    const cs = getComputedStyle(nameCell);
+    if (cs.display.indexOf('flex') === -1) nameCell.style.display = 'flex';
+    nameCell.style.alignItems = 'center';
+
+    if (!tag) {
+      tag = document.createElement('span');
+      tag.className = TAG_CLASS;
+      tag.style.cssText = 'margin-left:auto;padding-left:14px;white-space:nowrap;flex:0 0 auto;';
+      nameCell.appendChild(tag);
+    } else if (tag !== nameCell.lastElementChild) {
+      nameCell.appendChild(tag);   // keep it last so it stays on the right
+    }
+
+    const want = 'QTY. ' + qty;
+    if (tag.textContent !== want) tag.textContent = want;
   });
 }
 
