@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picked Up Filter Order
 // @namespace    reconclipboard
-// @version      1.5
+// @version      1.6
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
@@ -9,6 +9,10 @@
 // @match        https://app.reconvision.com/departments/28149*
 // @match        https://app.reconvision.com/departments/3130*
 // @match        https://app.reconvision.com/departments/3136*
+// @match        https://app.reconvision.com/departments/23406*
+// @match        https://app.reconvision.com/departments/3160*
+// @match        https://app.reconvision.com/departments/3881*
+// @match        https://app.reconvision.com/departments/3131*
 // @match        https://app.reconvision.com/work_orders/*/edit*
 // @grant        none
 // @run-at       document-idle
@@ -175,7 +179,7 @@ async function doFilters() {
   tekionBtn.click();
 }
 
-if (/^\/departments\/(28149|3130|3136)/.test(location.pathname)) initBucket();
+if (/^\/departments\/(28149|3130|3136|23406|3160|3881|3131)/.test(location.pathname)) initBucket();
 else if (/\/work_orders\/\d+\/edit/.test(location.pathname) && location.hash === HASH_KEY) doFilters();
 
 log('v1.3 loaded');

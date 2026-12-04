@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RV Euro Filter Order
 // @namespace    http://tampermonkey.net/
-// @version      1.8
+// @version      1.9
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/EURO_FILTER_ORDER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/EURO_FILTER_ORDER.js
@@ -9,6 +9,10 @@
 // @match        https://app.reconvision.com/departments/28149*
 // @match        https://app.reconvision.com/departments/3130*
 // @match        https://app.reconvision.com/departments/3136*
+// @match        https://app.reconvision.com/departments/23406*
+// @match        https://app.reconvision.com/departments/3160*
+// @match        https://app.reconvision.com/departments/3881*
+// @match        https://app.reconvision.com/departments/3131*
 // @match        https://app.tekioncloud.com/*
 // @grant        none
 // @run-at       document-idle
