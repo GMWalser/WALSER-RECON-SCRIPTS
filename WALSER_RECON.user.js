@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1207.1450
+// @version      2026.1207.1506
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -13,6 +13,7 @@
 // @match        https://repairlinkshop.com/*
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
+// @match        https://thewalserway.sharepoint.com/*
 // @match        https://app.reconvision.com/work_orders/*/edit
 // @match        https://app.reconvision.com/departments/3122*
 // @match        https://app.tekioncloud.com/parts/*
@@ -2781,8 +2782,8 @@ function ruleForm(root, el) {
 
 });
 
-// ===== Recon Clipboard v6.12  (CLIPBOARD.js) =====
-WR.add('clipboard', 'Recon Clipboard', '6.12', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*'], 'document-start',
+// ===== Recon Clipboard v6.13  (CLIPBOARD.js) =====
+WR.add('clipboard', 'Recon Clipboard', '6.13', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*', 'https://thewalserway.sharepoint.com/*'], 'document-start',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -2802,6 +2803,17 @@ const IS_PI          = IS_TEKION && location.pathname.includes('/parts/inventory
 // that's the only reliable signal in a tabbed SPA like this.
 const IS_RO_SALES    = IS_TEKION && location.pathname.includes('/parts/ro-sales/') && !IS_PI;
 const IS_RV_WO_EDIT  = IS_RECONVISION && /\/work_orders\/\d+\/edit/.test(location.pathname);
+// The Pulse Log is the one Excel-Online doc with this sourcedoc GUID.
+const IS_PULSE_LOG   = location.hostname.includes('thewalserway.sharepoint') && location.href.toLowerCase().includes('eec18d58');
+
+// Heartbeat: while the Pulse Log is open, stamp shared storage every few
+// seconds so the Tekion side knows not to open a second copy of it.
+if (IS_PULSE_LOG) {
+  const beat = () => { try { GM_setValue('rv_pulse_log_open', Date.now()); } catch (e) {} };
+  beat();
+  setInterval(beat, 3000);
+  window.addEventListener('beforeunload', () => { try { GM_setValue('rv_pulse_log_open', 0); } catch (e) {} });
+}
 
 // v6.04: leave a note in the speed + steps report
 function rvNote(msg) { try { window.dispatchEvent(new CustomEvent('wr-note', { detail: '[Recon Clipboard] ' + msg })); } catch (e) {} console.log('[Clip]', msg); }
@@ -3633,9 +3645,14 @@ if (IS_RO_SALES) {
     function sendPulseToLog(color) {
         const row = pulseLogRow(color);
         try { navigator.clipboard.writeText(row); } catch (e) {}
-        // Named target: opens the log if it is closed, reuses the same tab if open.
-        window.open(PULSE_SHEET_URL, 'rvPulseLog');
-        setPill('✓ ' + color + ' copied — Ctrl+V in the Pulse Log', 'ready', false, 7000);
+        // Only open the log if it is NOT already open (per the heartbeat the log
+        // tab writes). A manually-opened tab can't be reused by window.open, so
+        // opening one when it's already open just spawns a duplicate.
+        const last = GM_getValue('rv_pulse_log_open', 0);
+        const alreadyOpen = (Date.now() - last) < 10000;
+        if (!alreadyOpen) window.open(PULSE_SHEET_URL, 'rvPulseLog');
+        setPill('✓ ' + color + ' copied — Ctrl+V in the Pulse Log'
+            + (alreadyOpen ? '' : ' (opened)'), 'ready', false, 7000);
     }
 
     // Small BLACK / GREY chooser. Click a button or press B / G (Esc cancels).

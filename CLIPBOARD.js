@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon Clipboard
 // @namespace    reconclipboard
-// @version      6.12
+// @version      6.13
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
@@ -10,6 +10,7 @@
 // @match        https://*.reconvision.com/*
 // @match        https://shop.usautoforce.com/*
 // @match        https://repairlinkshop.com/*
+// @match        https://thewalserway.sharepoint.com/*
 // @grant        GM_addStyle
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -35,6 +36,17 @@ const IS_PI          = IS_TEKION && location.pathname.includes('/parts/inventory
 // that's the only reliable signal in a tabbed SPA like this.
 const IS_RO_SALES    = IS_TEKION && location.pathname.includes('/parts/ro-sales/') && !IS_PI;
 const IS_RV_WO_EDIT  = IS_RECONVISION && /\/work_orders\/\d+\/edit/.test(location.pathname);
+// The Pulse Log is the one Excel-Online doc with this sourcedoc GUID.
+const IS_PULSE_LOG   = location.hostname.includes('thewalserway.sharepoint') && location.href.toLowerCase().includes('eec18d58');
+
+// Heartbeat: while the Pulse Log is open, stamp shared storage every few
+// seconds so the Tekion side knows not to open a second copy of it.
+if (IS_PULSE_LOG) {
+  const beat = () => { try { GM_setValue('rv_pulse_log_open', Date.now()); } catch (e) {} };
+  beat();
+  setInterval(beat, 3000);
+  window.addEventListener('beforeunload', () => { try { GM_setValue('rv_pulse_log_open', 0); } catch (e) {} });
+}
 
 // v6.04: leave a note in the speed + steps report
 function rvNote(msg) { try { window.dispatchEvent(new CustomEvent('wr-note', { detail: '[Recon Clipboard] ' + msg })); } catch (e) {} console.log('[Clip]', msg); }
@@ -866,9 +878,14 @@ if (IS_RO_SALES) {
     function sendPulseToLog(color) {
         const row = pulseLogRow(color);
         try { navigator.clipboard.writeText(row); } catch (e) {}
-        // Named target: opens the log if it is closed, reuses the same tab if open.
-        window.open(PULSE_SHEET_URL, 'rvPulseLog');
-        setPill('✓ ' + color + ' copied — Ctrl+V in the Pulse Log', 'ready', false, 7000);
+        // Only open the log if it is NOT already open (per the heartbeat the log
+        // tab writes). A manually-opened tab can't be reused by window.open, so
+        // opening one when it's already open just spawns a duplicate.
+        const last = GM_getValue('rv_pulse_log_open', 0);
+        const alreadyOpen = (Date.now() - last) < 10000;
+        if (!alreadyOpen) window.open(PULSE_SHEET_URL, 'rvPulseLog');
+        setPill('✓ ' + color + ' copied — Ctrl+V in the Pulse Log'
+            + (alreadyOpen ? '' : ' (opened)'), 'ready', false, 7000);
     }
 
     // Small BLACK / GREY chooser. Click a button or press B / G (Esc cancels).
