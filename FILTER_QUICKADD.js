@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Filter Quick Add
 // @namespace    reconclipboard
-// @version      1.9
+// @version      2.0
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/FILTER_QUICKADD.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/FILTER_QUICKADD.js
@@ -132,8 +132,8 @@ function emptyInput(sec) {
 // The engine is read from the TRIM box in Tekion's vehicle info panel
 // (#vehicleDetailsOverviewTrim), e.g. "Touring: SUV 2.5L H4 4DR ..." = 4 cyl.
 // The panel is not always open, so every trim seen is remembered per VIN.
-const SUBARU_4CYL = '803916010';
-const SUBARU_6CYL = '11126AA000';
+const SUBARU_4CYL = '803916010';   // most common -- the default unless a confirmed V6/H6
+const SUBARU_6CYL = '11126AA00';
 const TRIM_CACHE_KEY = 'fqa_trim_by_vin';
 function pageVin() {                       // exact 17-char VIN in a leaf element (RO header)
   for (const el of document.querySelectorAll('span,div,p,td,input')) {
@@ -196,7 +196,9 @@ function vehicleMake() {
     const s = subaruCylinders();
     if (s.cyl === 6) return { text, pn: SUBARU_6CYL, note: '6 cyl' };
     if (s.cyl === 4) return { text, pn: SUBARU_4CYL, note: '4 cyl' };
-    return { text, pn: null, why: 'Subaru engine unknown, no gasket. Open the vehicle info panel, then press Enter on the filter again' };
+    // Engine not confirmed -> default to the common 4-cyl gasket (most Subarus),
+    // but flag it so a rare V6 can be corrected by hand.
+    return { text, pn: SUBARU_4CYL, note: 'engine unknown — used 4-cyl gasket, verify if V6' };
   }
   for (const g of GASKET_BY_MAKE) if (g.makes.some(m => text.includes(m))) return { text, pn: g.pn };
   return { text, pn: null };
