@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon Clipboard
 // @namespace    reconclipboard
-// @version      6.11
+// @version      6.12
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
@@ -846,11 +846,69 @@ if (IS_RO_SALES) {
         setPill('✓ Part# pasted — click ••• → Update', 'warn', false, 15000);
     }
 
-    // ---- Alt+P: bill a PULSE on the line nearest the cursor -------------
-    // Hover any open ("Select") line in the RO and press Alt+P. It types
-    // "PULSE" into that line's part box and picks the PULSE part for you.
+    // ---- Alt+P: bill a PULSE on the hovered line, then log it -----------
+    // Hover an open ("Select") line and press Alt+P. It bills the PULSE part,
+    // asks BLACK or GREY, copies DATE/USER/RO#/COLOR, and opens the Pulse Log
+    // (reusing the same tab if it is already open). The drop-in is a Ctrl+V --
+    // a script cannot type into Excel Online itself.
+    const PULSE_SHEET_URL = 'https://thewalserway.sharepoint.com/:x:/r/dealerships/recon/_layouts/15/doc2.aspx?sourcedoc=%7Beec18d58-56c3-4f23-a552-9c414a448a06%7D&action=edit&CID=547b8c22-ec2c-5a3c-9879-3732df119c56';
     let rvPulseMouseY = 0;
     document.addEventListener('mousemove', (e) => { rvPulseMouseY = e.clientY; }, true);
+
+    function pulseLogRow(color) {
+        const date = new Date().toLocaleDateString('en-US');
+        const user = (cachedTekionUserName || GM_getValue('tekion_user_name', '') || '').split(' ')[0] || '(unknown user)';
+        const m = location.pathname.match(/parts-fulfillment\/(\d+)/);
+        const ro = m ? m[1] : '(unknown RO)';
+        return [date, user, ro, color].join('\t').toUpperCase();
+    }
+
+    function sendPulseToLog(color) {
+        const row = pulseLogRow(color);
+        try { navigator.clipboard.writeText(row); } catch (e) {}
+        // Named target: opens the log if it is closed, reuses the same tab if open.
+        window.open(PULSE_SHEET_URL, 'rvPulseLog');
+        setPill('✓ ' + color + ' copied — Ctrl+V in the Pulse Log', 'ready', false, 7000);
+    }
+
+    // Small BLACK / GREY chooser. Click a button or press B / G (Esc cancels).
+    function askPulseColor() {
+        const old = document.getElementById('rv-pulse-color-pop'); if (old) old.remove();
+        const pop = document.createElement('div');
+        pop.id = 'rv-pulse-color-pop';
+        pop.style.cssText = 'position:fixed;z-index:2147483647;left:50%;top:40%;transform:translate(-50%,-50%);'
+            + 'background:#111827;border:2px solid #7c3aed;border-radius:12px;padding:16px 18px;'
+            + "font-family:'Segoe UI',sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.6);text-align:center;";
+        const head = document.createElement('div');
+        head.textContent = 'PULSE — which module?';
+        head.style.cssText = 'color:#fff;font-weight:700;font-size:14px;margin-bottom:12px;';
+        pop.appendChild(head);
+        const mk = (label, bg) => {
+            const b = document.createElement('button');
+            b.textContent = label + ' (' + label[0] + ')';
+            b.style.cssText = 'margin:0 6px;padding:10px 22px;border:1px solid #555;border-radius:8px;cursor:pointer;'
+                + 'font-weight:700;font-size:13px;color:#fff;background:' + bg + ';';
+            b.onclick = () => { cleanup(); sendPulseToLog(label); };
+            return b;
+        };
+        pop.appendChild(mk('BLACK', '#1f2937'));
+        pop.appendChild(mk('GREY', '#6b7280'));
+        document.body.appendChild(pop);
+        function onKey(e) {
+            const k = e.key.toLowerCase();
+            if (k === 'b') { e.preventDefault(); e.stopPropagation(); cleanup(); sendPulseToLog('BLACK'); }
+            else if (k === 'g') { e.preventDefault(); e.stopPropagation(); cleanup(); sendPulseToLog('GREY'); }
+            else if (k === 'escape') { e.preventDefault(); cleanup(); }
+        }
+        function onOutside(e) { if (!pop.contains(e.target)) cleanup(); }
+        function cleanup() {
+            pop.remove();
+            document.removeEventListener('keydown', onKey, true);
+            document.removeEventListener('mousedown', onOutside, true);
+        }
+        document.addEventListener('keydown', onKey, true);
+        setTimeout(() => document.addEventListener('mousedown', onOutside, true), 0);
+    }
 
     function billPulse(el) {
         el.focus();
@@ -884,15 +942,20 @@ if (IS_RO_SALES) {
         if (!e.altKey || (e.key !== 'p' && e.key !== 'P')) return;
         e.preventDefault();
         e.stopPropagation();
+        // Bill the PULSE part on the open line nearest the cursor (if there is one)...
         const inputs = [...document.querySelectorAll('input[data-test-id*="partsTable-partSelect"]')]
             .filter(i => i.getBoundingClientRect().height > 0);
-        if (!inputs.length) { setPill('Alt+P: no part line here', 'warn', false, 4000); return; }
-        const midY = i => { const r = i.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-        // Prefer an empty ("Select") box; among those, the one nearest the cursor.
-        const empties = inputs.filter(i => !i.value.trim());
-        const pool = empties.length ? empties : inputs;
-        pool.sort((a, b) => Math.abs(midY(a) - rvPulseMouseY) - Math.abs(midY(b) - rvPulseMouseY));
-        billPulse(pool[0]);
+        if (inputs.length) {
+            const midY = i => { const r = i.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+            const empties = inputs.filter(i => !i.value.trim());
+            const pool = empties.length ? empties : inputs;
+            pool.sort((a, b) => Math.abs(midY(a) - rvPulseMouseY) - Math.abs(midY(b) - rvPulseMouseY));
+            billPulse(pool[0]);
+        } else {
+            setPill('Alt+P: no open part line — logging only', 'warn', false, 4000);
+        }
+        // ...and ask BLACK/GREY for the Pulse Log.
+        askPulseColor();
     }, true);
 
     let lastFill = 0;
@@ -1664,8 +1727,9 @@ if (IS_RO_SALES) {
         });
     }
 
-    injectPulseButtons();
-    new MutationObserver(rvThrottle(injectPulseButtons, 300)).observe(document.body, { childList: true, subtree: true });
+    // Bill Pulse button retired -- pulse billing + logging is now Alt+P (asks
+    // BLACK/GREY, bills the part, copies the row, opens the Pulse Log).
+    // injectPulseButtons();
 }
 
 // =============================================
