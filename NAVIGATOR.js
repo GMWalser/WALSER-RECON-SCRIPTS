@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PartsTech Queue Navigator
 // @namespace    reconclipboard
-// @version      17.4
+// @version      17.5
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NAVIGATOR.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NAVIGATOR.js
@@ -458,7 +458,9 @@ function init() {
   }
   const{clipBody,queueBody}=buildDock();
   const dock=document.getElementById('recon-dock');
-  if(dock){ const s=sessionStorage.getItem('recon_dock_state'); if(s!=='open')dock.classList.add('minimized'); }
+  // Always start minimized on every page load -- it only opens when you click
+  // the minibar (or Alt+E). We no longer remember an "open" state across loads.
+  if(dock){ dock.classList.add('minimized'); sessionStorage.setItem('recon_dock_state','minimized'); }
   renderClip(clipBody);
   setInterval(()=>{ renderClip(clipBody); updateClipBorder(); },300);
   if(path==='/searchresult'){

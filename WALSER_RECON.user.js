@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1207.1320
+// @version      2026.1207.1344
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -5892,8 +5892,8 @@ if (IS_RECONVISION) {
 
 });
 
-// ===== PartsTech Queue Navigator v17.4  (NAVIGATOR.js) =====
-WR.add('navigator', 'PartsTech Queue Navigator', '17.4', ['https://app.partstech.com/*'], 'document-idle',
+// ===== PartsTech Queue Navigator v17.5  (NAVIGATOR.js) =====
+WR.add('navigator', 'PartsTech Queue Navigator', '17.5', ['https://app.partstech.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -6342,7 +6342,9 @@ function init() {
   }
   const{clipBody,queueBody}=buildDock();
   const dock=document.getElementById('recon-dock');
-  if(dock){ const s=sessionStorage.getItem('recon_dock_state'); if(s!=='open')dock.classList.add('minimized'); }
+  // Always start minimized on every page load -- it only opens when you click
+  // the minibar (or Alt+E). We no longer remember an "open" state across loads.
+  if(dock){ dock.classList.add('minimized'); sessionStorage.setItem('recon_dock_state','minimized'); }
   renderClip(clipBody);
   setInterval(()=>{ renderClip(clipBody); updateClipBorder(); },300);
   if(path==='/searchresult'){
