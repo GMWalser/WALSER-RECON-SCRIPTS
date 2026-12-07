@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1204.1723
+// @version      2026.1207.1319
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -2781,8 +2781,8 @@ function ruleForm(root, el) {
 
 });
 
-// ===== Recon Clipboard v6.10  (CLIPBOARD.js) =====
-WR.add('clipboard', 'Recon Clipboard', '6.10', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*'], 'document-start',
+// ===== Recon Clipboard v6.11  (CLIPBOARD.js) =====
+WR.add('clipboard', 'Recon Clipboard', '6.11', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*'], 'document-start',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -3612,6 +3612,55 @@ if (IS_RO_SALES) {
     function afterPaste(part, price) {
         setPill('✓ Part# pasted — click ••• → Update', 'warn', false, 15000);
     }
+
+    // ---- Alt+P: bill a PULSE on the line nearest the cursor -------------
+    // Hover any open ("Select") line in the RO and press Alt+P. It types
+    // "PULSE" into that line's part box and picks the PULSE part for you.
+    let rvPulseMouseY = 0;
+    document.addEventListener('mousemove', (e) => { rvPulseMouseY = e.clientY; }, true);
+
+    function billPulse(el) {
+        el.focus();
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        setter.call(el, '');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        setPill('Billing PULSE…', 'ready', false);
+        setTimeout(() => {
+            setter.call(el, 'PULSE');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, 100);
+        // Wait for the first autocomplete suggestion to actually be the PULSE
+        // part, then click it -- same approach the paste flow uses.
+        let tries = 0;
+        const pick = () => {
+            const firstItem = document.querySelector('[data-test-id="@tekion-parts-downshift-autocomplete-first-item"]');
+            const txt = firstItem ? firstItem.textContent.trim() : '';
+            if (firstItem && !/^Create/i.test(txt) && /\bPULSE\b/i.test(txt)) {
+                firstItem.click();
+                setPill('✓ PULSE billed', 'ready', false, 4000);
+                return;
+            }
+            if (++tries < 27) { setTimeout(pick, 150); return; }
+            setPill('⚠ PULSE did not come up — pick it yourself', 'warn', false, 6000);
+        };
+        setTimeout(pick, 400);
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (!e.altKey || (e.key !== 'p' && e.key !== 'P')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const inputs = [...document.querySelectorAll('input[data-test-id*="partsTable-partSelect"]')]
+            .filter(i => i.getBoundingClientRect().height > 0);
+        if (!inputs.length) { setPill('Alt+P: no part line here', 'warn', false, 4000); return; }
+        const midY = i => { const r = i.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+        // Prefer an empty ("Select") box; among those, the one nearest the cursor.
+        const empties = inputs.filter(i => !i.value.trim());
+        const pool = empties.length ? empties : inputs;
+        pool.sort((a, b) => Math.abs(midY(a) - rvPulseMouseY) - Math.abs(midY(b) - rvPulseMouseY));
+        billPulse(pool[0]);
+    }, true);
 
     let lastFill = 0;
     new MutationObserver(rvThrottle(() => {
@@ -10603,8 +10652,8 @@ function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueCh
 
 });
 
-// ===== Tekion Order/Fill Checkboxes v2.2  (ORDER_FILL_CHECKBOXES.js) =====
-WR.add('order_fill', 'Tekion Order/Fill Checkboxes', '2.2', ['https://app.tekioncloud.com/*'], 'document-idle',
+// ===== Tekion Order/Fill Checkboxes v2.3  (ORDER_FILL_CHECKBOXES.js) =====
+WR.add('order_fill', 'Tekion Order/Fill Checkboxes', '2.3', ['https://app.tekioncloud.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -10703,6 +10752,20 @@ async function onToggleFill(cbB, row) {
   }
 }
 
+// MASTER checkbox in the "Ready to be Filled" section header: fill (or un-fill)
+// every in-stock line in that section at once. Only touches the ready section.
+async function onToggleFillAll(master, scope) {
+  const rows = [...scope.querySelectorAll(ROWGROUP_SEL)];
+  for (const row of rows) {
+    const cb = row.querySelector('.ofcb-fill');
+    if (!cb) continue;
+    if (cb.checked !== master.checked) {
+      cb.checked = master.checked;
+      await onToggleFill(cb, row);   // reuses the single-row logic (fills or zeroes)
+    }
+  }
+}
+
 // LEFT checkbox: order this instead of filling from stock.
 async function onToggleSOR(cbA, row, kind) {
   const p = rowParts(row);
@@ -10779,6 +10842,22 @@ function inject() {
     }
     const scope = header.parentElement;
     if (!scope) return;
+
+    // READY section only: a master "FILL ALL IN STOCK" checkbox in the header
+    // that fills every in-stock line at once.
+    if (kind === 'ready' && !header.querySelector('.ofcb-fill-all-wrap')) {
+      const wrap = document.createElement('label');
+      wrap.className = 'ofcb-fill-all-wrap';
+      wrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:16px;'
+        + 'font-size:12px;font-weight:700;color:#16a34a;cursor:pointer;white-space:nowrap;';
+      const master = mkCheckbox('ofcb-fill-all', 'Fill ALL in-stock lines from stock', 0);
+      ['mousedown', 'mouseup', 'click'].forEach(ev => wrap.addEventListener(ev, e => e.stopPropagation()));
+      master.addEventListener('change', () => onToggleFillAll(master, scope));
+      wrap.appendChild(master);
+      wrap.appendChild(document.createTextNode('FILL ALL IN STOCK'));
+      header.appendChild(wrap);
+    }
+
     scope.querySelectorAll(ROWGROUP_SEL).forEach(row => {
       const p = rowParts(row);
       if (!p.partCell) return;
@@ -10810,7 +10889,7 @@ function inject() {
 setInterval(inject, 700);
 new MutationObserver(inject).observe(document.body, { childList: true, subtree: true });
 
-log('v2.2 loaded');
+log('v2.3 loaded');
 })();
 
 });

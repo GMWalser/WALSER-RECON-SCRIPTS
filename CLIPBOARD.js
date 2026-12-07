@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon Clipboard
 // @namespace    reconclipboard
-// @version      6.10
+// @version      6.11
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
@@ -845,6 +845,55 @@ if (IS_RO_SALES) {
     function afterPaste(part, price) {
         setPill('✓ Part# pasted — click ••• → Update', 'warn', false, 15000);
     }
+
+    // ---- Alt+P: bill a PULSE on the line nearest the cursor -------------
+    // Hover any open ("Select") line in the RO and press Alt+P. It types
+    // "PULSE" into that line's part box and picks the PULSE part for you.
+    let rvPulseMouseY = 0;
+    document.addEventListener('mousemove', (e) => { rvPulseMouseY = e.clientY; }, true);
+
+    function billPulse(el) {
+        el.focus();
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        setter.call(el, '');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        setPill('Billing PULSE…', 'ready', false);
+        setTimeout(() => {
+            setter.call(el, 'PULSE');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, 100);
+        // Wait for the first autocomplete suggestion to actually be the PULSE
+        // part, then click it -- same approach the paste flow uses.
+        let tries = 0;
+        const pick = () => {
+            const firstItem = document.querySelector('[data-test-id="@tekion-parts-downshift-autocomplete-first-item"]');
+            const txt = firstItem ? firstItem.textContent.trim() : '';
+            if (firstItem && !/^Create/i.test(txt) && /\bPULSE\b/i.test(txt)) {
+                firstItem.click();
+                setPill('✓ PULSE billed', 'ready', false, 4000);
+                return;
+            }
+            if (++tries < 27) { setTimeout(pick, 150); return; }
+            setPill('⚠ PULSE did not come up — pick it yourself', 'warn', false, 6000);
+        };
+        setTimeout(pick, 400);
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (!e.altKey || (e.key !== 'p' && e.key !== 'P')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const inputs = [...document.querySelectorAll('input[data-test-id*="partsTable-partSelect"]')]
+            .filter(i => i.getBoundingClientRect().height > 0);
+        if (!inputs.length) { setPill('Alt+P: no part line here', 'warn', false, 4000); return; }
+        const midY = i => { const r = i.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+        // Prefer an empty ("Select") box; among those, the one nearest the cursor.
+        const empties = inputs.filter(i => !i.value.trim());
+        const pool = empties.length ? empties : inputs;
+        pool.sort((a, b) => Math.abs(midY(a) - rvPulseMouseY) - Math.abs(midY(b) - rvPulseMouseY));
+        billPulse(pool[0]);
+    }, true);
 
     let lastFill = 0;
     new MutationObserver(rvThrottle(() => {

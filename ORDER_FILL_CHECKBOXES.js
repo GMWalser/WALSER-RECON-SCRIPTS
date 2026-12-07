@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tekion Order/Fill Checkboxes
 // @namespace    reconclipboard
-// @version      2.2
+// @version      2.3
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ORDER_FILL_CHECKBOXES.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ORDER_FILL_CHECKBOXES.js
@@ -107,6 +107,20 @@ async function onToggleFill(cbB, row) {
   }
 }
 
+// MASTER checkbox in the "Ready to be Filled" section header: fill (or un-fill)
+// every in-stock line in that section at once. Only touches the ready section.
+async function onToggleFillAll(master, scope) {
+  const rows = [...scope.querySelectorAll(ROWGROUP_SEL)];
+  for (const row of rows) {
+    const cb = row.querySelector('.ofcb-fill');
+    if (!cb) continue;
+    if (cb.checked !== master.checked) {
+      cb.checked = master.checked;
+      await onToggleFill(cb, row);   // reuses the single-row logic (fills or zeroes)
+    }
+  }
+}
+
 // LEFT checkbox: order this instead of filling from stock.
 async function onToggleSOR(cbA, row, kind) {
   const p = rowParts(row);
@@ -183,6 +197,22 @@ function inject() {
     }
     const scope = header.parentElement;
     if (!scope) return;
+
+    // READY section only: a master "FILL ALL IN STOCK" checkbox in the header
+    // that fills every in-stock line at once.
+    if (kind === 'ready' && !header.querySelector('.ofcb-fill-all-wrap')) {
+      const wrap = document.createElement('label');
+      wrap.className = 'ofcb-fill-all-wrap';
+      wrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:16px;'
+        + 'font-size:12px;font-weight:700;color:#16a34a;cursor:pointer;white-space:nowrap;';
+      const master = mkCheckbox('ofcb-fill-all', 'Fill ALL in-stock lines from stock', 0);
+      ['mousedown', 'mouseup', 'click'].forEach(ev => wrap.addEventListener(ev, e => e.stopPropagation()));
+      master.addEventListener('change', () => onToggleFillAll(master, scope));
+      wrap.appendChild(master);
+      wrap.appendChild(document.createTextNode('FILL ALL IN STOCK'));
+      header.appendChild(wrap);
+    }
+
     scope.querySelectorAll(ROWGROUP_SEL).forEach(row => {
       const p = rowParts(row);
       if (!p.partCell) return;
@@ -214,5 +244,5 @@ function inject() {
 setInterval(inject, 700);
 new MutationObserver(inject).observe(document.body, { childList: true, subtree: true });
 
-log('v2.2 loaded');
+log('v2.3 loaded');
 })();
