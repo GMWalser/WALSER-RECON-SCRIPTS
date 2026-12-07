@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picked Up Filter Order
 // @namespace    reconclipboard
-// @version      1.6
+// @version      1.7
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
@@ -13,6 +13,7 @@
 // @match        https://app.reconvision.com/departments/3160*
 // @match        https://app.reconvision.com/departments/3881*
 // @match        https://app.reconvision.com/departments/3131*
+// @match        https://app.reconvision.com/departments/3985*
 // @match        https://app.reconvision.com/work_orders/*/edit*
 // @grant        none
 // @run-at       document-idle
@@ -106,6 +107,44 @@ function addOrderedButton(link, woId) {
   box.insertBefore(b, notesBtn);
 }
 
+// ---- "FILTERS FILLED" toggle: red = not filled, green = filled. ----
+// Only shown in these buckets. State is remembered in this browser.
+const FILLED_DEPTS = ['3985', '3160', '3131'];
+const FILLED_KEY = 'pu_filters_filled';
+function currentDept() { const d = location.pathname.match(/\/departments\/(\d+)/); return d ? d[1] : ''; }
+function filledList() { try { return JSON.parse(localStorage.getItem(FILLED_KEY) || '[]'); } catch (e) { return []; } }
+function isFilled(woId) { return filledList().includes(String(woId)); }
+function setFilled(woId, on) {
+  try {
+    let l = filledList().filter(x => x !== String(woId));
+    if (on) l.push(String(woId));
+    localStorage.setItem(FILLED_KEY, JSON.stringify(l.slice(-1000)));
+  } catch (e) {}
+}
+function paintFilled(btn, on) {
+  btn.style.background = on ? '#16a34a' : '#dc2626';
+  btn.style.borderColor = on ? '#22c55e' : '#ef4444';
+  btn.textContent = (on ? '☑' : '☐') + ' FILTERS FILLED';
+  btn.title = on ? 'Filters are filled — click to unmark' : 'Filters NOT filled — click to mark filled';
+}
+function addFilledButton(stock, woId) {
+  if (stock.querySelector('.pu-filled-btn')) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'pu-filled-btn';
+  b.id = 'wr-theme-pu-filled-' + woId;            // keeps its colors under any theme
+  b.style.cssText = 'display:inline-block;margin-top:4px;padding:3px 9px;color:#fff;border:1px solid;'
+    + 'border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;font-family:"Segoe UI",sans-serif;white-space:nowrap;';
+  paintFilled(b, isFilled(woId));
+  b.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    const now = !isFilled(woId);
+    setFilled(woId, now);
+    paintFilled(b, now);
+  });
+  stock.appendChild(b);
+}
+
 function bucketScan() {
   document.querySelectorAll('a.work-order-link').forEach(link => {
     if (link.hasAttribute(MARK)) return;
@@ -136,6 +175,7 @@ function bucketScan() {
     }
     stock.appendChild(btn);
     addOrderedButton(link, m[1]);
+    if (FILLED_DEPTS.includes(currentDept())) addFilledButton(stock, m[1]);
   });
 }
 
@@ -179,8 +219,8 @@ async function doFilters() {
   tekionBtn.click();
 }
 
-if (/^\/departments\/(28149|3130|3136|23406|3160|3881|3131)/.test(location.pathname)) initBucket();
+if (/^\/departments\/(28149|3130|3136|23406|3160|3881|3131|3985)/.test(location.pathname)) initBucket();
 else if (/\/work_orders\/\d+\/edit/.test(location.pathname) && location.hash === HASH_KEY) doFilters();
 
-log('v1.3 loaded');
+log('v1.7 loaded');
 })();
