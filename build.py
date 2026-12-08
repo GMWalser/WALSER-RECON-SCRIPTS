@@ -50,13 +50,14 @@ SCRIPTS = [
     ('price_hint',       'PRICE_HINT.js'),
     ('gp_setter',        'GP_PRICE_SETTER.js'),
     ('po_qty_prefix',    'PO_QTY_PREFIX.js'),
+    ('assign_watch',     'ASSIGN_WATCHER.js'),
 ]
 
 RAW = 'https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js'
 BASE_GRANTS = ['GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_listValues',
                'GM_addValueChangeListener', 'GM_removeValueChangeListener',
                'GM_registerMenuCommand', 'GM_addStyle', 'GM_openInTab',
-               'GM_xmlhttpRequest', 'unsafeWindow']
+               'GM_xmlhttpRequest', 'GM_notification', 'unsafeWindow']
 SUPPORTED = set(BASE_GRANTS) | {'none'}
 
 
