@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safety Assign Watcher
 // @namespace    reconclipboard
-// @version      1.3
+// @version      1.4
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
@@ -52,7 +52,7 @@ function notify(title, body, url) {
   showBanner(title + ' — ' + body, url);     // in-page RV popup
   try {
     if (typeof GM_notification === 'function') {
-      GM_notification({ title: title, text: body, timeout: 20000, silent: true,
+      GM_notification({ title: title, text: body, timeout: 0, silent: true,
         onclick: () => { try { window.focus(); } catch (e) {} if (url) window.open(url, '_blank'); } });
     } else if ('Notification' in window && Notification.permission === 'granted') {
       const n = new Notification(title, { body: body, silent: true });
@@ -82,7 +82,7 @@ function showBanner(text, url) {
   b.onclick = () => { if (url) window.open(url, '_blank'); b.remove(); };
   b.appendChild(t); b.appendChild(x);
   bannerWrap().appendChild(b);
-  setTimeout(() => { if (b.isConnected) b.remove(); }, 60000);
+  // No auto-close: the banner stays until you click it or its ✕.
 }
 
 // ---- polling --------------------------------------------------------
@@ -167,5 +167,5 @@ function buildToggle() {
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.3 loaded');
+log('v1.4 loaded');
 })();
