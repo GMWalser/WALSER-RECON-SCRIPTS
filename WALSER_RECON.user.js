@@ -14271,8 +14271,8 @@ try { new MutationObserver(run).observe(document.body, { childList: true, subtre
 
 });
 
-// ===== Safety Assign Watcher v1.2  (ASSIGN_WATCHER.js) =====
-WR.add('assign_watch', 'Safety Assign Watcher', '1.2', ['https://app.reconvision.com/*'], 'document-idle',
+// ===== Safety Assign Watcher v1.3  (ASSIGN_WATCHER.js) =====
+WR.add('assign_watch', 'Safety Assign Watcher', '1.3', ['https://app.reconvision.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14419,6 +14419,7 @@ function buildToggle() {
     paint();
     if (now) {
       try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+      try { localStorage.removeItem(NOTIFIED_KEY); } catch (e) {}   // fresh start: re-ping everything that needs filters now
       poll();
     }
   };
@@ -14430,7 +14431,7 @@ function buildToggle() {
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.2 loaded');
+log('v1.3 loaded');
 })();
 
 });

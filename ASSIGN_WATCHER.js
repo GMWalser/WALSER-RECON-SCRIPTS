@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safety Assign Watcher
 // @namespace    reconclipboard
-// @version      1.2
+// @version      1.3
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
@@ -155,6 +155,7 @@ function buildToggle() {
     paint();
     if (now) {
       try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+      try { localStorage.removeItem(NOTIFIED_KEY); } catch (e) {}   // fresh start: re-ping everything that needs filters now
       poll();
     }
   };
@@ -166,5 +167,5 @@ function buildToggle() {
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.2 loaded');
+log('v1.3 loaded');
 })();
