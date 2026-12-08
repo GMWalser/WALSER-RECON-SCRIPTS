@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1208.1801
+// @version      2026.1208.1804
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14271,8 +14271,8 @@ try { new MutationObserver(run).observe(document.body, { childList: true, subtre
 
 });
 
-// ===== Safety Assign Watcher v1.4  (ASSIGN_WATCHER.js) =====
-WR.add('assign_watch', 'Safety Assign Watcher', '1.4', ['https://app.reconvision.com/*'], 'document-idle',
+// ===== Safety Assign Watcher v1.5  (ASSIGN_WATCHER.js) =====
+WR.add('assign_watch', 'Safety Assign Watcher', '1.5', ['https://app.reconvision.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14312,17 +14312,9 @@ function amLeader() {
 }
 
 // ---- notifications --------------------------------------------------
+// In-page blue banner only (stays until dismissed). No Windows notification.
 function notify(title, body, url) {
-  showBanner(title + ' — ' + body, url);     // in-page RV popup
-  try {
-    if (typeof GM_notification === 'function') {
-      GM_notification({ title: title, text: body, timeout: 0, silent: true,
-        onclick: () => { try { window.focus(); } catch (e) {} if (url) window.open(url, '_blank'); } });
-    } else if ('Notification' in window && Notification.permission === 'granted') {
-      const n = new Notification(title, { body: body, silent: true });
-      n.onclick = () => { window.focus(); if (url) window.open(url, '_blank'); };
-    }
-  } catch (e) { log('notify error', e); }
+  showBanner(title + ' — ' + body, url);
 }
 
 function bannerWrap() {
@@ -14418,7 +14410,6 @@ function buildToggle() {
     setOn(now);
     paint();
     if (now) {
-      try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
       try { localStorage.removeItem(NOTIFIED_KEY); } catch (e) {}   // fresh start: re-ping everything that needs filters now
       poll();
     }
@@ -14431,7 +14422,7 @@ function buildToggle() {
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.4 loaded');
+log('v1.5 loaded');
 })();
 
 });

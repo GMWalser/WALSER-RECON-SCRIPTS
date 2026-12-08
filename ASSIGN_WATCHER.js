@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safety Assign Watcher
 // @namespace    reconclipboard
-// @version      1.4
+// @version      1.5
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
@@ -48,17 +48,9 @@ function amLeader() {
 }
 
 // ---- notifications --------------------------------------------------
+// In-page blue banner only (stays until dismissed). No Windows notification.
 function notify(title, body, url) {
-  showBanner(title + ' — ' + body, url);     // in-page RV popup
-  try {
-    if (typeof GM_notification === 'function') {
-      GM_notification({ title: title, text: body, timeout: 0, silent: true,
-        onclick: () => { try { window.focus(); } catch (e) {} if (url) window.open(url, '_blank'); } });
-    } else if ('Notification' in window && Notification.permission === 'granted') {
-      const n = new Notification(title, { body: body, silent: true });
-      n.onclick = () => { window.focus(); if (url) window.open(url, '_blank'); };
-    }
-  } catch (e) { log('notify error', e); }
+  showBanner(title + ' — ' + body, url);
 }
 
 function bannerWrap() {
@@ -154,7 +146,6 @@ function buildToggle() {
     setOn(now);
     paint();
     if (now) {
-      try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
       try { localStorage.removeItem(NOTIFIED_KEY); } catch (e) {}   // fresh start: re-ping everything that needs filters now
       poll();
     }
@@ -167,5 +158,5 @@ function buildToggle() {
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.4 loaded');
+log('v1.5 loaded');
 })();
