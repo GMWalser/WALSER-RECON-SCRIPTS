@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1208.1607
+// @version      2026.1208.1713
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14255,8 +14255,8 @@ try { new MutationObserver(run).observe(document.body, { childList: true, subtre
 
 });
 
-// ===== Safety Assign Watcher v1.0  (ASSIGN_WATCHER.js) =====
-WR.add('assign_watch', 'Safety Assign Watcher', '1.0', ['https://app.reconvision.com/*'], 'document-idle',
+// ===== Safety Assign Watcher v1.1  (ASSIGN_WATCHER.js) =====
+WR.add('assign_watch', 'Safety Assign Watcher', '1.1', ['https://app.reconvision.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14275,6 +14275,7 @@ const NOTIFIED_KEY = 'assign_watch_notified';   // woId -> ts
 const BASELINE_KEY = 'assign_watch_baseline';   // '1' once the first poll has recorded current state
 const LEADER_KEY   = 'assign_watch_leader';     // { id, ts } -- only one tab polls
 const FILLED_KEY   = 'pu_filters_filled';       // shared with Picked Up Filter Order (the red/green button)
+const COUNT_KEY    = 'assign_watch_count';       // how many assigned-but-unfilled cars the last poll saw
 
 const MY_ID = 'tab_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 
@@ -14338,24 +14339,26 @@ function showBanner(text, url) {
 function processBucket(doc, label, baseline) {
   const state = jget(STATE_KEY);
   const notified = jget(NOTIFIED_KEY);
+  let watching = 0;                               // assigned + not-filled cars seen this pass
   doc.querySelectorAll('a.work-order-link').forEach(a => {
     const m = (a.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
     if (!m) return;
     const woId = m[1];
-    const dz = a.querySelector('.info-bar__item--dispatched-to');
-    if (!dz) return;                              // no dispatch cell -> can't tell, skip
-    const notAssigned = !!dz.querySelector('.not-assigned');
-    const assigned = !notAssigned && dz.textContent.trim().length > 0;
+    // Unassigned rows show "Not Dispatched" (text works no matter the cell class);
+    // anything else means a tech/person is dispatched to it.
+    const notAssigned = !!a.querySelector('.not-assigned') || /not\s*dispatched/i.test(a.textContent || '');
+    const assigned = !notAssigned;
     const prev = state[woId];
     state[woId] = assigned ? 'assigned' : 'open';
 
     if (!assigned) { if (notified[woId]) delete notified[woId]; return; }   // re-arm if it goes back to open
+    if (!isFilled(woId)) watching++;
 
     // Alert on a NEW assignment (open->assigned, or a car newly seen already
     // assigned after baseline) while filters aren't filled yet, once.
     if (baseline && prev !== 'assigned' && !isFilled(woId) && !notified[woId]) {
-      const veh = (a.querySelector('.info-bar__item--vehicle-info')
-        ? a.querySelector('.info-bar__item--vehicle-info').textContent : '').replace(/\s+/g, ' ').trim();
+      const makeEl = a.querySelector('.info-bar__item--make') || a.querySelector('.info-bar__item--vehicle-info');
+      const veh = (makeEl ? makeEl.textContent : '').replace(/\s+/g, ' ').trim();
       notified[woId] = Date.now();
       notify('Tech assigned — pull filters', (veh || ('WO ' + woId)) + '  [' + label + ']',
         'https://app.reconvision.com/work_orders/' + woId + '/edit');
@@ -14367,18 +14370,22 @@ function processBucket(doc, label, baseline) {
   Object.keys(notified).forEach(k => { if (notified[k] < cutoff) delete notified[k]; });
   jset(STATE_KEY, state);
   jset(NOTIFIED_KEY, notified);
+  return watching;
 }
 
 async function poll() {
   if (!isOn() || !amLeader()) return;
   const baseline = localStorage.getItem(BASELINE_KEY) === '1';
+  let total = 0;
   for (const [id, label] of Object.entries(BUCKETS)) {
     try {
       const html = await fetch('https://app.reconvision.com/departments/' + id, { credentials: 'include' }).then(r => r.text());
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      processBucket(doc, label, baseline);
+      total += processBucket(doc, label, baseline) || 0;
     } catch (e) { log('poll failed for bucket', id, e); }
   }
+  try { localStorage.setItem(COUNT_KEY, String(total)); } catch (e) {}
+  log('poll done — ' + total + ' assigned/unfilled car(s) across the 3 buckets');
   if (!baseline) { try { localStorage.setItem(BASELINE_KEY, '1'); } catch (e) {} log('baseline recorded (no alerts on first pass)'); }
 }
 
@@ -14392,7 +14399,9 @@ function buildToggle() {
     + 'border-radius:20px;padding:6px 14px;font:700 12px "Segoe UI",sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4);';
   function paint() {
     const on = isOn();
-    b.textContent = on ? '🔔 Filter Alerts: ON' : '🔕 Filter Alerts: OFF';
+    let cnt = null;
+    try { const c = localStorage.getItem(COUNT_KEY); if (c !== null) cnt = parseInt(c, 10); } catch (e) {}
+    b.textContent = on ? ('🔔 Filter Alerts: ON' + (cnt != null ? ' • ' + cnt + ' watching' : '')) : '🔕 Filter Alerts: OFF';
     b.style.background = on ? '#15803d' : '#374151';
     b.style.borderColor = on ? '#22c55e' : '#6b7280';
     b.title = on ? 'Notify when a tech is assigned and filters are not filled. Click to turn OFF.'
@@ -14416,7 +14425,7 @@ function buildToggle() {
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.0 loaded');
+log('v1.1 loaded');
 })();
 
 });
