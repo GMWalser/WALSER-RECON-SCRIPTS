@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1208.1259
+// @version      2026.1208.1314
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -2783,8 +2783,8 @@ function ruleForm(root, el) {
 
 });
 
-// ===== Recon Clipboard v6.14  (CLIPBOARD.js) =====
-WR.add('clipboard', 'Recon Clipboard', '6.14', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*', 'https://thewalserway.sharepoint.com/*'], 'document-start',
+// ===== Recon Clipboard v6.15  (CLIPBOARD.js) =====
+WR.add('clipboard', 'Recon Clipboard', '6.15', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*', 'https://thewalserway.sharepoint.com/*'], 'document-start',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -3856,6 +3856,57 @@ if (IS_RO_SALES) {
         if (dec.color === 'GREY' || dec.color === 'BLACK') sendPulseToLog(dec.color, dec.why);
         else askPulseColor(dec.why);
     }, true);
+
+    // ---- Dual AIR FILTER reminder ------------------------------------
+    // Some engines use TWO air filters and the catalog doesn't flag it. For the
+    // vehicles below, show a dismissible banner on the RO so both get added.
+    // This is a CONFIRMED list -- add to it as more are found (make, optional
+    // model, optional minYear/maxYear). Match is make + model when model given.
+    const DUAL_AIR_VEHICLES = [
+        { make: 'KIA', model: 'STINGER' },   // 3.3L twin-turbo V6 runs two air filters
+    ];
+    function matchesDualAir(T) {
+        return DUAL_AIR_VEHICLES.some(v => {
+            if (!T.includes(v.make)) return false;
+            if (v.model && !T.includes(v.model)) return false;
+            return true;
+        });
+    }
+    function showDualAirBanner(veh) {
+        if (document.getElementById('rv-dual-air-banner')) return;
+        const b = document.createElement('div');
+        b.id = 'rv-dual-air-banner';
+        b.style.cssText = 'position:fixed;z-index:2147483646;left:50%;top:12px;transform:translateX(-50%);'
+            + 'background:#7f1d1d;color:#fff;border:2px solid #ef4444;border-radius:10px;padding:8px 14px;'
+            + "font:700 13px 'Segoe UI',sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.5);display:flex;"
+            + 'align-items:center;gap:10px;max-width:90vw;';
+        const txt = document.createElement('span');
+        txt.textContent = '⚠ ' + veh + ' may use 2 ENGINE AIR FILTERS — verify and add BOTH.';
+        const x = document.createElement('span');
+        x.textContent = '✕';
+        x.style.cssText = 'cursor:pointer;font-size:15px;opacity:.85;';
+        x.title = 'Dismiss';
+        x.onclick = () => b.remove();
+        b.appendChild(txt); b.appendChild(x);
+        document.body.appendChild(b);
+    }
+    let dualAirShownFor = '';
+    function checkDualAir() {
+        const vehEl = document.querySelector('[data-test-id="undefined-modelButton"]');
+        const vehText = vehEl ? vehEl.innerText.trim().toUpperCase() : '';
+        if (!vehText) return;                  // can't read the vehicle yet -> leave as-is
+        const roM = location.pathname.match(/parts-fulfillment\/(\d+)/);
+        const key = (roM ? roM[1] : '') + '|' + vehText;
+        if (!matchesDualAir(vehText)) {        // a real, non-dual vehicle -> clear + re-arm
+            const old = document.getElementById('rv-dual-air-banner'); if (old) old.remove();
+            dualAirShownFor = '';
+            return;
+        }
+        if (dualAirShownFor === key) return;   // already shown/dismissed for this RO
+        dualAirShownFor = key;
+        showDualAirBanner(vehText);
+    }
+    setInterval(checkDualAir, 1500);
 
     let lastFill = 0;
     new MutationObserver(rvThrottle(() => {
