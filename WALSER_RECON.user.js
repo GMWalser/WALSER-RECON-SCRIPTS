@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1207.1757
+// @version      2026.1208.1259
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -2783,8 +2783,8 @@ function ruleForm(root, el) {
 
 });
 
-// ===== Recon Clipboard v6.13  (CLIPBOARD.js) =====
-WR.add('clipboard', 'Recon Clipboard', '6.13', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*', 'https://thewalserway.sharepoint.com/*'], 'document-start',
+// ===== Recon Clipboard v6.14  (CLIPBOARD.js) =====
+WR.add('clipboard', 'Recon Clipboard', '6.14', ['https://app.partstech.com/*', 'https://app.tekioncloud.com/*', 'https://*.reconvision.com/*', 'https://shop.usautoforce.com/*', 'https://repairlinkshop.com/*', 'https://thewalserway.sharepoint.com/*'], 'document-start',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -3635,6 +3635,98 @@ if (IS_RO_SALES) {
     let rvPulseMouseY = 0;
     document.addEventListener('mousemove', (e) => { rvPulseMouseY = e.clientY; }, true);
 
+    // Model year from VIN position 10.
+    function vinYear(vin) {
+        if (!vin || vin.length < 10) return null;
+        const map = { A:2010,B:2011,C:2012,D:2013,E:2014,F:2015,G:2016,H:2017,J:2018,K:2019,
+                      L:2020,M:2021,N:2022,P:2023,R:2024,S:2025,T:2026,V:2027,W:2028,X:2029,Y:2030,
+                      '1':2001,'2':2002,'3':2003,'4':2004,'5':2005,'6':2006,'7':2007,'8':2008,'9':2009 };
+        return map[vin.charAt(9).toUpperCase()] || null;
+    }
+    function scanPageVin() {
+        let n = 0;
+        for (const el of document.querySelectorAll('span,div,p,td,input')) {
+            const t = (el.tagName === 'INPUT' ? el.value : (el.childElementCount === 0 ? el.textContent : '')) || '';
+            if (/^[A-HJ-NPR-Z0-9]{17}$/.test(t.trim())) return t.trim();
+            if (++n > 4000) break;
+        }
+        return '';
+    }
+
+    // Pulse color from the official compatibility sheet (Williams & Lake, Rev 02.10.25).
+    // Returns { color: 'GREY' | 'BLACK' | 'UNSUPPORTED' | null, why }. null = can't decide -> ask.
+    function pulseDecision(vehText, vin) {
+        const T = (vehText || '').toUpperCase().replace(/[’']/g, '');
+        if (!T) return { color: null, why: 'could not read the vehicle' };
+        let year = null;
+        const y4 = T.match(/\b(19|20)\d{2}\b/);
+        if (y4) year = parseInt(y4[0], 10);
+        if (year === null && vin) year = vinYear(vin);
+        const has = s => T.includes(s);
+        const word = s => new RegExp('\\b' + s + '\\b').test(T);
+
+        // ---- NOT SUPPORTED (overrides everything) ----
+        if (has('RAPTOR') && (has('FORD') || has('F-150') || has('F150') || has('BRONCO') || has('RANGER')))
+            return { color: 'UNSUPPORTED', why: 'Ford Raptor' };
+        if (has('ALFA')) return { color: 'UNSUPPORTED', why: 'Alfa Romeo' };
+        if (has('MASERATI')) return { color: 'UNSUPPORTED', why: 'Maserati' };
+        if (has('FIAT')) return { color: 'UNSUPPORTED', why: 'Fiat' };
+        if (word('MINI')) return { color: 'UNSUPPORTED', why: 'MINI' };
+        if (has('LEXUS') && word('LC')) return { color: 'UNSUPPORTED', why: 'Lexus LC' };
+        if (has('JEEP') && has('COMPASS')) {
+            if (year && year >= 2024) return { color: 'UNSUPPORTED', why: 'Jeep Compass 2024+' };
+            if (year) return { color: 'GREY', why: 'Jeep Compass 2023 & prior' };
+            return { color: null, why: 'Jeep Compass — need the year' };
+        }
+        // Jaguar/Land Rover only unsupported WITH shielded wires, which we can't see -> ask.
+        if (has('JAGUAR') || has('LAND ROVER') || has('LANDROVER'))
+            return { color: null, why: 'Jaguar/Land Rover — check for shielded/comm wires' };
+
+        // ---- GREY: make-wide, any year ----
+        if (has('MAZDA')) return { color: 'GREY', why: 'Mazda' };
+        if (word('RAM') || has('SPRINTER')) return { color: 'GREY', why: 'Ram/Sprinter' };
+        if (has('VOLKSWAGEN') || word('VW')) return { color: 'GREY', why: 'Volkswagen' };
+        if (has('BMW')) return { color: 'GREY', why: 'BMW' };
+        if (has('MERCEDES')) return { color: 'GREY', why: 'Mercedes' };
+        if (has('AUDI')) return { color: 'GREY', why: 'Audi' };
+        if (has('PORSCHE')) return { color: 'GREY', why: 'Porsche' };
+        if (has('VOLVO')) return { color: 'GREY', why: 'Volvo' };
+
+        // ---- GREY: model, any year ----
+        if (has('RENEGADE')) return { color: 'GREY', why: 'Jeep Renegade' };
+        if (has('HORNET')) return { color: 'GREY', why: 'Dodge Hornet' };
+
+        // ---- GREY: year-gated ----
+        const fSeries = /\bF-?[1-5]50\b/.test(T) || has('F SERIES') || has('F-SERIES');
+        if (has('LINCOLN')) {
+            if (year && year >= 2024) return { color: 'GREY', why: 'Lincoln 2024+' };
+            if (year) return { color: 'BLACK', why: 'Lincoln pre-2024' };
+            return { color: null, why: 'Lincoln — need the year' };
+        }
+        if (has('FORD') && fSeries) {
+            if (year && year >= 2024) return { color: 'GREY', why: 'Ford F-Series 2024+' };
+            if (year) return { color: 'BLACK', why: 'Ford F-Series pre-2024' };
+            return { color: null, why: 'Ford F-Series — need the year' };
+        }
+        if (has('HYUNDAI') && has('SANTA FE')) {
+            if (year && year >= 2024) return { color: 'GREY', why: 'Santa Fe 2024+' };
+            if (year) return { color: 'BLACK', why: 'Santa Fe pre-2024' };
+            return { color: null, why: 'Santa Fe — need the year' };
+        }
+        if (has('KIA') && (has('FORTE') || has('SOUL'))) {
+            if (year && year >= 2023) return { color: 'GREY', why: 'Kia Forte/Soul 2023+' };
+            if (year) return { color: 'BLACK', why: 'Kia Forte/Soul pre-2023' };
+            return { color: null, why: 'Kia Forte/Soul — need the year' };
+        }
+        if (has('HYUNDAI') && (has('ELANTRA') || has('VENUE'))) {
+            if (year && year >= 2023) return { color: 'GREY', why: 'Elantra/Venue 2023+' };
+            if (year) return { color: 'BLACK', why: 'Elantra/Venue pre-2023' };
+            return { color: null, why: 'Elantra/Venue — need the year' };
+        }
+
+        return { color: 'BLACK', why: 'default (Black)' };
+    }
+
     function pulseLogRow(color) {
         const date = new Date().toLocaleDateString('en-US');
         const user = (cachedTekionUserName || GM_getValue('tekion_user_name', '') || '').split(' ')[0] || '(unknown user)';
@@ -3643,7 +3735,7 @@ if (IS_RO_SALES) {
         return [date, user, ro, color].join('\t').toUpperCase();
     }
 
-    function sendPulseToLog(color) {
+    function sendPulseToLog(color, autoWhy) {
         const row = pulseLogRow(color);
         try { navigator.clipboard.writeText(row); } catch (e) {}
         // Only open the log if it is NOT already open (per the heartbeat the log
@@ -3652,12 +3744,12 @@ if (IS_RO_SALES) {
         const last = GM_getValue('rv_pulse_log_open', 0);
         const alreadyOpen = (Date.now() - last) < 10000;
         if (!alreadyOpen) window.open(PULSE_SHEET_URL, 'rvPulseLog');
-        setPill('✓ ' + color + ' copied — Ctrl+V in the Pulse Log'
+        setPill('✓ ' + color + (autoWhy ? ' (auto: ' + autoWhy + ')' : '') + ' copied — Ctrl+V in the Pulse Log'
             + (alreadyOpen ? '' : ' (opened)'), 'ready', false, 7000);
     }
 
     // Small BLACK / GREY chooser. Click a button or press B / G (Esc cancels).
-    function askPulseColor() {
+    function askPulseColor(hint) {
         const old = document.getElementById('rv-pulse-color-pop'); if (old) old.remove();
         const pop = document.createElement('div');
         pop.id = 'rv-pulse-color-pop';
@@ -3666,8 +3758,14 @@ if (IS_RO_SALES) {
             + "font-family:'Segoe UI',sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.6);text-align:center;";
         const head = document.createElement('div');
         head.textContent = 'PULSE — which module?';
-        head.style.cssText = 'color:#fff;font-weight:700;font-size:14px;margin-bottom:12px;';
+        head.style.cssText = 'color:#fff;font-weight:700;font-size:14px;margin-bottom:' + (hint ? '6px' : '12px') + ';';
         pop.appendChild(head);
+        if (hint) {
+            const sub = document.createElement('div');
+            sub.textContent = hint;
+            sub.style.cssText = 'color:#fbbf24;font-size:11px;margin-bottom:12px;max-width:260px;';
+            pop.appendChild(sub);
+        }
         const mk = (label, bg) => {
             const b = document.createElement('button');
             b.textContent = label + ' (' + label[0] + ')';
@@ -3727,7 +3825,21 @@ if (IS_RO_SALES) {
         if (!e.altKey || (e.key !== 'p' && e.key !== 'P')) return;
         e.preventDefault();
         e.stopPropagation();
-        // Bill the PULSE part on the open line nearest the cursor (if there is one)...
+
+        // Decide the module color from the vehicle, per the Pulse compatibility sheet.
+        const vehEl = document.querySelector('[data-test-id="undefined-modelButton"]');
+        const vehText = vehEl ? vehEl.innerText.trim() : '';
+        const vin = scanPageVin();
+        const dec = pulseDecision(vehText, vin);
+        console.log('[Pulse] vehicle:', JSON.stringify(vehText), '| vin:', vin, '| decision:', dec);
+
+        // Vehicles Pulse is not approved for: warn and do nothing (no bill, no log).
+        if (dec.color === 'UNSUPPORTED') {
+            setPill('⛔ Pulse NOT supported on this vehicle — ' + dec.why, 'err', false, 9000);
+            return;
+        }
+
+        // Bill the PULSE part on the open line nearest the cursor (if there is one).
         const inputs = [...document.querySelectorAll('input[data-test-id*="partsTable-partSelect"]')]
             .filter(i => i.getBoundingClientRect().height > 0);
         if (inputs.length) {
@@ -3739,8 +3851,10 @@ if (IS_RO_SALES) {
         } else {
             setPill('Alt+P: no open part line — logging only', 'warn', false, 4000);
         }
-        // ...and ask BLACK/GREY for the Pulse Log.
-        askPulseColor();
+
+        // Known color -> log it straight away. Ambiguous -> ask (with the reason).
+        if (dec.color === 'GREY' || dec.color === 'BLACK') sendPulseToLog(dec.color, dec.why);
+        else askPulseColor(dec.why);
     }, true);
 
     let lastFill = 0;
