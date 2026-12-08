@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picked Up Filter Order
 // @namespace    reconclipboard
-// @version      1.7
+// @version      1.8
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
@@ -151,7 +151,23 @@ function bucketScan() {
     const makeEl = link.querySelector('.info-bar__item--make');
     const ymm = makeEl ? makeEl.innerText.trim() : '';
     if (!ymm) return;                          // not rendered yet -- next scan
-    if (isEuropean(ymm)) { link.setAttribute(MARK, 'euro'); return; }
+    if (isEuropean(ymm)) {
+      // Euro cars use the EU Order Filters flow, so they get no 🔧 Filters button.
+      // But in the watched buckets they still need a FILTERS FILLED toggle, so the
+      // filter room can mark them done and the Assign Watcher can go quiet on them.
+      link.setAttribute(MARK, 'euro');
+      const em = (link.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
+      const estock = link.querySelector('.info-bar__item--stock');
+      if (em && estock && FILLED_DEPTS.includes(currentDept())) {
+        if (!estock.classList.contains('rv-fs-stacked')) {
+          estock.style.display = 'flex';
+          estock.style.flexDirection = 'column';
+          estock.style.alignItems = 'flex-start';
+        }
+        addFilledButton(estock, em[1]);
+      }
+      return;
+    }
     const m = (link.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
     const stock = link.querySelector('.info-bar__item--stock');
     if (!m || !stock) return;
@@ -222,5 +238,5 @@ async function doFilters() {
 if (/^\/departments\/(28149|3130|3136|23406|3160|3881|3131|3985)/.test(location.pathname)) initBucket();
 else if (/\/work_orders\/\d+\/edit/.test(location.pathname) && location.hash === HASH_KEY) doFilters();
 
-log('v1.7 loaded');
+log('v1.8 loaded');
 })();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1208.1713
+// @version      2026.1208.1719
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -9769,8 +9769,8 @@ waitForReady(init);
 
 });
 
-// ===== Picked Up Filter Order v1.7  (PICKED_UP_FILTER_ORDER.js) =====
-WR.add('picked_up_filter', 'Picked Up Filter Order', '1.7', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.reconvision.com/departments/3136*', 'https://app.reconvision.com/departments/23406*', 'https://app.reconvision.com/departments/3160*', 'https://app.reconvision.com/departments/3881*', 'https://app.reconvision.com/departments/3131*', 'https://app.reconvision.com/departments/3985*', 'https://app.reconvision.com/work_orders/*/edit*'], 'document-idle',
+// ===== Picked Up Filter Order v1.8  (PICKED_UP_FILTER_ORDER.js) =====
+WR.add('picked_up_filter', 'Picked Up Filter Order', '1.8', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.reconvision.com/departments/3136*', 'https://app.reconvision.com/departments/23406*', 'https://app.reconvision.com/departments/3160*', 'https://app.reconvision.com/departments/3881*', 'https://app.reconvision.com/departments/3131*', 'https://app.reconvision.com/departments/3985*', 'https://app.reconvision.com/work_orders/*/edit*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -9905,7 +9905,23 @@ function bucketScan() {
     const makeEl = link.querySelector('.info-bar__item--make');
     const ymm = makeEl ? makeEl.innerText.trim() : '';
     if (!ymm) return;                          // not rendered yet -- next scan
-    if (isEuropean(ymm)) { link.setAttribute(MARK, 'euro'); return; }
+    if (isEuropean(ymm)) {
+      // Euro cars use the EU Order Filters flow, so they get no 🔧 Filters button.
+      // But in the watched buckets they still need a FILTERS FILLED toggle, so the
+      // filter room can mark them done and the Assign Watcher can go quiet on them.
+      link.setAttribute(MARK, 'euro');
+      const em = (link.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
+      const estock = link.querySelector('.info-bar__item--stock');
+      if (em && estock && FILLED_DEPTS.includes(currentDept())) {
+        if (!estock.classList.contains('rv-fs-stacked')) {
+          estock.style.display = 'flex';
+          estock.style.flexDirection = 'column';
+          estock.style.alignItems = 'flex-start';
+        }
+        addFilledButton(estock, em[1]);
+      }
+      return;
+    }
     const m = (link.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
     const stock = link.querySelector('.info-bar__item--stock');
     if (!m || !stock) return;
@@ -9976,7 +9992,7 @@ async function doFilters() {
 if (/^\/departments\/(28149|3130|3136|23406|3160|3881|3131|3985)/.test(location.pathname)) initBucket();
 else if (/\/work_orders\/\d+\/edit/.test(location.pathname) && location.hash === HASH_KEY) doFilters();
 
-log('v1.7 loaded');
+log('v1.8 loaded');
 })();
 });
 
