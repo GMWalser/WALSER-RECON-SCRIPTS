@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon Clipboard
 // @namespace    reconclipboard
-// @version      6.15
+// @version      6.16
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/CLIPBOARD.js
@@ -46,6 +46,21 @@ if (IS_PULSE_LOG) {
   beat();
   setInterval(beat, 3000);
   window.addEventListener('beforeunload', () => { try { GM_setValue('rv_pulse_log_open', 0); } catch (e) {} });
+
+  // Excel-for-the-web runs in a Microsoft frame. When you switch to this tab it
+  // often takes several clicks before a cell is focused enough to accept Ctrl+V.
+  // Nudge keyboard focus into that frame on load / when the tab is shown so one
+  // click selects a cell. (We can't paste for you -- MS blocks cross-frame access.)
+  const focusGrid = () => {
+    try {
+      const f = [...document.querySelectorAll('iframe')]
+        .filter(el => el.offsetWidth > 300 && el.offsetHeight > 300)[0];
+      if (f) { f.focus(); try { f.contentWindow.focus(); } catch (e) {} }
+    } catch (e) {}
+  };
+  setTimeout(focusGrid, 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(focusGrid, 150); });
+  window.addEventListener('focus', () => setTimeout(focusGrid, 150));
 }
 
 // v6.04: leave a note in the speed + steps report
