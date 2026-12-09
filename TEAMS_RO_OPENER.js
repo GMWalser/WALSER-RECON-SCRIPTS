@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams RO Opener
 // @namespace    reconclipboard
-// @version      1.5
+// @version      1.6
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/TEAMS_RO_OPENER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/TEAMS_RO_OPENER.js
@@ -177,23 +177,37 @@ function setNative(input, value) {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function snapshotRows() {
-  return [...document.querySelectorAll('#searchresultsmodal tr[data-test^="work-order-"]')].map(r => r.getAttribute('data-test')).join('|');
-}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-// Returns the rows (as a NodeList) if the search produced results, else null.
+// Runs one search. Resolves { rows } if work orders came back, { none:true } if
+// RV explicitly said "No results found", or null if nothing answered in time.
 async function searchOnce(input, ro) {
-  const before = snapshotRows();
   input.focus();
+  setNative(input, '');          // clear any leftover text first
   setNative(input, ro);
   log('Searching RV for', ro);
   const goBtn = document.getElementById('go-search');
   if (goBtn) goBtn.click();
   else input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
   return waitFor(() => {
-    const r = document.querySelectorAll('#searchresultsmodal tr[data-test^="work-order-"]');
-    return (r.length && snapshotRows() !== before) ? r : null;
-  }, 3500);
+    const rows = document.querySelectorAll('#searchresultsmodal tr[data-test^="work-order-"]');
+    if (rows.length) return { rows: rows };
+    const modal = document.getElementById('searchresultsmodal');
+    if (modal && /no results found/i.test(modal.textContent || '')) return { none: true };
+    return null;
+  }, 4000);
+}
+
+// On a cold RV tab the first search often answers "No results found" before the
+// app is really ready, so try a few times before giving up.
+async function searchWithRetries(input, ro, attempts) {
+  for (let i = 1; i <= attempts; i++) {
+    const res = await searchOnce(input, ro);
+    if (res && res.rows) return res.rows;
+    log('No result for', ro, '(attempt ' + i + '/' + attempts + ')');
+    if (i < attempts) await sleep(1200);   // let RV warm up, then retry
+  }
+  return null;
 }
 
 async function doSearch(req) {
@@ -209,9 +223,8 @@ async function doSearch(req) {
 
   let rows = null, hitRo = null;
   for (const ro of candidates) {
-    rows = await searchOnce(input, ro);
+    rows = await searchWithRetries(input, ro, 5);
     if (rows) { hitRo = ro; break; }
-    log('No result for', ro);
   }
 
   if (!rows) {
@@ -276,5 +289,5 @@ function initRV() {
 if (location.hostname.indexOf('teams.') === 0) initTeams();
 else initRV();
 
-log('v1.5 loaded on', location.hostname);
+log('v1.6 loaded on', location.hostname);
 })();
