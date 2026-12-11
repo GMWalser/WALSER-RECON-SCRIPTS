@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RV NHTSA Vehicle Insight
 // @namespace    reconclipboard
-// @version      0.2
+// @version      0.3
 // @author       Gabe
 // @description  On the ReconVision dashboard, adds a compact chip strip to each vehicle row: trim + engine size (decoded from the VIN) and known-issue pointers (open NHTSA recalls + the most-complained-about systems for that year/make/model). All free government data, no login. Click the strip to expand details. Standalone test build.
 // @match        https://app.reconvision.com/*
@@ -179,7 +179,7 @@ function buildStrip(link) {
   return host;
 }
 
-function fillStrip(host, dec, rc) {
+function fillStrip(host, dec, rc, vin) {
   host.innerHTML = '';
   const row = document.createElement('div');
   row.className = 'nhtsa-row';
@@ -191,8 +191,9 @@ function fillStrip(host, dec, rc) {
   if (rc.recallCount > 0) row.appendChild(chip('⚠ ' + rc.recallCount + ' recall' + (rc.recallCount === 1 ? '' : 's'), 'recall'));
   else row.appendChild(chip('✓ no recalls', 'ok'));
 
-  if (rc.topIssues && rc.topIssues.length) {
-    const names = rc.topIssues.slice(0, 3).map(i => titleCase(i.name)).join(' · ');
+  const issues = (rc.topIssues || []).filter(i => meaningful(i.name));
+  if (issues.length) {
+    const names = issues.slice(0, 3).map(i => i.name).join(' · ');
     row.appendChild(chip('🩺 ' + names, 'issue'));
   }
 
@@ -204,18 +205,27 @@ function fillStrip(host, dec, rc) {
   detail.style.display = 'none';
   let html = '';
   if (rc.recallCount > 0) {
-    const sys = (rc.recallSystems || []).slice(0, 8);
-    const extra = (rc.recallSystems || []).length - sys.length;
+    const all = (rc.recallSystems || []).filter(meaningful);
+    const sys = all.slice(0, 8);
+    const extra = all.length - sys.length;
     html += '<div class="nhtsa-h">Recalls — check (' + rc.recallCount + ')</div>';
     html += '<div class="nhtsa-li">' + (sys.map(esc).join(' · ') || '—') + (extra > 0 ? ' <span class="nhtsa-mut">+' + extra + ' more</span>' : '') + '</div>';
   } else {
     html += '<div class="nhtsa-li">✓ No open recalls.</div>';
   }
-  if (rc.topIssues && rc.topIssues.length) {
-    const sys = rc.topIssues.slice(0, 5).map(i => esc(i.name)).join(' · ');
+  const watch = (rc.topIssues || []).filter(i => meaningful(i.name)).slice(0, 5);
+  if (watch.length) {
     html += '<div class="nhtsa-h">Watch for</div>';
-    html += '<div class="nhtsa-li">' + sys + '</div>';
+    html += '<div class="nhtsa-li">' + watch.map(i => esc(i.name)).join(' · ') + '</div>';
   }
+  // highlighted links to the real specifics on NHTSA
+  const links = [];
+  if (vin) links.push('<a class="nhtsa-link" target="_blank" rel="noopener" href="https://www.nhtsa.gov/recalls?vin=' + encodeURIComponent(vin) + '">⚠ Recalls for this VIN ↗</a>');
+  if (dec.year && dec.make && dec.model) {
+    const vurl = 'https://www.nhtsa.gov/vehicle/' + encodeURIComponent(dec.year) + '/' + encodeURIComponent(dec.make.toUpperCase()) + '/' + encodeURIComponent(dec.model.toUpperCase());
+    links.push('<a class="nhtsa-link" target="_blank" rel="noopener" href="' + vurl + '">🔎 Full issues &amp; complaints ↗</a>');
+  }
+  if (links.length) html += '<div class="nhtsa-links">' + links.join('') + '</div>';
   html += '<div class="nhtsa-src">NHTSA — guidance only, not car-specific.</div>';
   detail.innerHTML = html;
   host.appendChild(detail);
@@ -228,6 +238,9 @@ function fillStrip(host, dec, rc) {
   });
 }
 
+// NHTSA catch-all / noise categories that give a tech no direction
+const JUNK_SYS = new Set(['UNKNOWN OR OTHER', 'UNKNOWN', 'OTHER', 'NO SUMMARY PROVIDED', '']);
+function meaningful(name) { return !JUNK_SYS.has(String(name || '').toUpperCase().trim()); }
 function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
 function titleCase(s) {
   return String(s).toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase());
@@ -253,7 +266,7 @@ async function processRow(link) {
   const model = dec.model || (ymmRow && ymmRow.model) || '';
   const rc = await enqueue(() => recallsAndComplaints(make, model, year));
   log(vin || (make + ' ' + model + ' ' + year), '->', 'recalls', rc && rc.recallCount, 'complaints', rc && rc.complaintCount, 'trim', dec.trim, 'eng', engineStr(dec));
-  fillStrip(host, dec, rc || { recallCount: 0, complaintCount: 0, topIssues: [], recalls: [] });
+  fillStrip(host, dec, rc || { recallCount: 0, complaintCount: 0, topIssues: [], recallSystems: [] }, vin);
 }
 
 // ---------- scan loop (RV is a SPA; rows come and go) ----------
@@ -280,6 +293,10 @@ GM_addStyle(`
   .nhtsa-h:first-child{margin-top:0;}
   .nhtsa-li{margin:1px 0;line-height:1.45;}
   .nhtsa-mut{color:#64748b;}
+  .nhtsa-links{display:flex;flex-direction:column;gap:5px;margin-top:9px;}
+  .nhtsa-link{display:block;padding:6px 9px;background:#172554;color:#bfdbfe !important;border:1px solid #3b82f6;
+    border-radius:6px;font-weight:700;font-size:11px;text-decoration:none;text-align:center;}
+  .nhtsa-link:hover{background:#1e3a8a;color:#dbeafe !important;}
   .nhtsa-src{margin-top:7px;color:#64748b;font-size:10px;font-style:italic;}
 `);
 
