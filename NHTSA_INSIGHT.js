@@ -1,0 +1,267 @@
+// ==UserScript==
+// @name         RV NHTSA Vehicle Insight
+// @namespace    reconclipboard
+// @version      0.1
+// @author       Gabe
+// @description  On the ReconVision dashboard, adds a compact chip strip to each vehicle row: trim + engine size (decoded from the VIN) and known-issue pointers (open NHTSA recalls + the most-complained-about systems for that year/make/model). All free government data, no login. Click the strip to expand details. Standalone test build.
+// @match        https://app.reconvision.com/*
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addStyle
+// @connect      vpic.nhtsa.dot.gov
+// @connect      api.nhtsa.gov
+// @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NHTSA_INSIGHT.js
+// @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NHTSA_INSIGHT.js
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+'use strict';
+
+const LOG = '[NHTSA Insight]';
+function log(...a) { console.log(LOG, ...a); }
+
+// ---------- tiny cache (GM storage, JSON, optional TTL) ----------
+function cacheGet(key, ttlDays) {
+  try {
+    const raw = GM_getValue(key, '');
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (ttlDays && o.t && (Date.now() - o.t) > ttlDays * 86400000) return null;
+    return o.v;
+  } catch (e) { return null; }
+}
+function cacheSet(key, v) {
+  try { GM_setValue(key, JSON.stringify({ t: Date.now(), v })); } catch (e) {}
+}
+
+// ---------- HTTP (GM_xmlhttpRequest -> JSON) ----------
+function httpJSON(url) {
+  return new Promise((resolve, reject) => {
+    GM_xmlhttpRequest({
+      method: 'GET', url, timeout: 15000,
+      onload: r => { try { resolve(JSON.parse(r.responseText)); } catch (e) { reject(e); } },
+      onerror: () => reject(new Error('network')),
+      ontimeout: () => reject(new Error('timeout')),
+    });
+  });
+}
+
+// ---------- concurrency queue (be polite to NHTSA) ----------
+const MAX_CONCURRENT = 3;
+let active = 0;
+const q = [];
+function enqueue(fn) {
+  return new Promise((resolve) => {
+    q.push(async () => { try { resolve(await fn()); } catch (e) { resolve(null); } });
+    pump();
+  });
+}
+function pump() {
+  while (active < MAX_CONCURRENT && q.length) {
+    const job = q.shift();
+    active++;
+    job().finally(() => { active--; pump(); });
+  }
+}
+
+// ---------- NHTSA data ----------
+async function decodeVin(vin) {
+  const ck = 'nhtsa_dec_' + vin;
+  const c = cacheGet(ck, 0);               // VIN decode never changes -> permanent
+  if (c) return c;
+  const d = await httpJSON('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/' + encodeURIComponent(vin) + '?format=json');
+  const r = (d && d.Results && d.Results[0]) || {};
+  const out = {
+    make:  r.Make || '', model: r.Model || '', year: r.ModelYear || '',
+    trim:  r.Trim || r.Series || '',
+    disp:  r.DisplacementL || '', cyl: r.EngineCylinders || '',
+    fuel:  r.FuelTypePrimary || '', body: r.BodyClass || '',
+  };
+  cacheSet(ck, out);
+  return out;
+}
+
+function topComplaintComponents(results) {
+  const counts = {};
+  (results || []).forEach(x => {
+    const first = String(x.components || '').split(/[,;]/)[0].trim();
+    if (first) counts[first] = (counts[first] || 0) + 1;
+  });
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n }));
+}
+
+async function recallsAndComplaints(make, model, year) {
+  if (!make || !model || !year) return { recalls: [], recallCount: 0, complaintCount: 0, topIssues: [] };
+  const ck = 'nhtsa_rc_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
+  const c = cacheGet(ck, 7);               // refresh weekly
+  if (c) return c;
+  const base = '?make=' + encodeURIComponent(make) + '&model=' + encodeURIComponent(model) + '&modelYear=' + encodeURIComponent(year);
+  let rec = {}, com = {};
+  try { rec = await httpJSON('https://api.nhtsa.gov/recalls/recallsByVehicle' + base); } catch (e) {}
+  try { com = await httpJSON('https://api.nhtsa.gov/complaints/complaintsByVehicle' + base); } catch (e) {}
+  const recResults = rec.results || rec.Results || [];
+  const comResults = com.results || com.Results || [];
+  const out = {
+    recalls: recResults.slice(0, 6).map(x => ({ component: x.Component || x.component || '', summary: x.Summary || x.summary || '' })),
+    recallCount: rec.Count != null ? rec.Count : (rec.count != null ? rec.count : recResults.length),
+    complaintCount: com.count != null ? com.count : (com.Count != null ? com.Count : comResults.length),
+    topIssues: topComplaintComponents(comResults).slice(0, 6),
+  };
+  cacheSet(ck, out);
+  return out;
+}
+
+// ---------- row parsing ----------
+const VIN_RE = /[A-HJ-NPR-Z0-9]{17}/;      // VINs exclude I, O, Q
+function getVin(link) {
+  const items = link.querySelectorAll('[class*="info-bar__item"]');
+  for (const el of items) {
+    const s = (el.innerText || '').toUpperCase().replace(/\s+/g, '');
+    const m = s.match(VIN_RE);
+    if (m) return m[0];
+  }
+  return '';
+}
+function getYMM(link) {
+  const el = link.querySelector('.info-bar__item--make');
+  const t = el ? el.innerText.trim() : '';
+  // e.g. "'20 Ford Explorer" or "2020 Ford Explorer"
+  const m = t.match(/^'?(\d{2,4})\s+(\S+)\s+(.+)$/);
+  if (!m) return null;
+  let yr = m[1];
+  if (yr.length === 2) yr = (parseInt(yr, 10) > 50 ? '19' : '20') + yr;
+  return { year: yr, make: m[2], model: m[3].trim() };
+}
+
+// ---------- rendering ----------
+function chip(text, kind) {
+  const c = document.createElement('span');
+  c.className = 'nhtsa-chip nhtsa-' + kind;
+  c.textContent = text;
+  return c;
+}
+function engineStr(d) {
+  let s = '';
+  if (d.disp) s += (Math.round(parseFloat(d.disp) * 10) / 10) + 'L';
+  if (d.cyl) s += (s ? ' ' : '') + d.cyl + '-cyl';
+  const f = (d.fuel || '').toLowerCase();
+  if (f.includes('diesel')) s += ' Diesel';
+  else if (f.includes('electric') && !f.includes('gasoline')) s += ' EV';
+  else if (f.includes('electric')) s += ' Hybrid';
+  return s || '';
+}
+
+function buildStrip(link) {
+  const host = document.createElement('div');
+  host.className = 'nhtsa-strip';
+  host.innerHTML = '<span class="nhtsa-chip nhtsa-load">⏳ NHTSA…</span>';
+  const makeEl = link.querySelector('.info-bar__item--make');
+  const parent = makeEl ? makeEl.parentElement : link;
+  parent.appendChild(host);
+  return host;
+}
+
+function fillStrip(host, dec, rc) {
+  host.innerHTML = '';
+  const row = document.createElement('div');
+  row.className = 'nhtsa-row';
+
+  const eng = engineStr(dec);
+  const specTxt = [dec.trim, eng].filter(Boolean).join(' · ');
+  if (specTxt) row.appendChild(chip('🔧 ' + specTxt, 'spec'));
+
+  if (rc.recallCount > 0) row.appendChild(chip('⚠ ' + rc.recallCount + ' recall' + (rc.recallCount === 1 ? '' : 's'), 'recall'));
+  else row.appendChild(chip('✓ no recalls', 'ok'));
+
+  if (rc.topIssues && rc.topIssues.length) {
+    const names = rc.topIssues.slice(0, 3).map(i => titleCase(i.name)).join(' · ');
+    row.appendChild(chip('🩺 ' + names, 'issue'));
+  }
+
+  host.appendChild(row);
+
+  // detail panel (collapsed)
+  const detail = document.createElement('div');
+  detail.className = 'nhtsa-detail';
+  detail.style.display = 'none';
+  let html = '';
+  if (rc.recalls && rc.recalls.length) {
+    html += '<div class="nhtsa-h">Open recalls (' + rc.recallCount + ')</div>';
+    rc.recalls.forEach(r => {
+      html += '<div class="nhtsa-li"><b>' + esc(titleCase(r.component)) + '</b> — ' + esc((r.summary || '').slice(0, 160)) + '</div>';
+    });
+  }
+  if (rc.topIssues && rc.topIssues.length) {
+    html += '<div class="nhtsa-h">Most-reported systems (' + rc.complaintCount + ' complaints)</div>';
+    rc.topIssues.forEach(i => { html += '<div class="nhtsa-li">' + i.n + '× ' + esc(titleCase(i.name)) + '</div>'; });
+  }
+  html += '<div class="nhtsa-src">Source: NHTSA (safercar.gov) — free government data. Guidance only.</div>';
+  detail.innerHTML = html;
+  host.appendChild(detail);
+
+  row.style.cursor = 'pointer';
+  row.title = 'Click for recall + complaint details';
+  row.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    detail.style.display = detail.style.display === 'none' ? 'block' : 'none';
+  });
+}
+
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+function titleCase(s) {
+  return String(s).toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase());
+}
+
+// ---------- per-row processing ----------
+async function processRow(link) {
+  if (link.dataset.nhtsa) return;
+  const vin = getVin(link);
+  const ymmRow = getYMM(link);
+  if (!vin && !ymmRow) return;            // row not fully rendered yet; a later scan retries
+  link.dataset.nhtsa = '1';
+  const host = buildStrip(link);
+
+  let dec = { make: '', model: '', year: '', trim: '', disp: '', cyl: '', fuel: '' };
+  if (vin) {
+    const d = await enqueue(() => decodeVin(vin));
+    if (d) dec = d;
+  }
+  // prefer decoded year/make/model (matches NHTSA DB); fall back to the row text
+  const year  = dec.year  || (ymmRow && ymmRow.year)  || '';
+  const make  = dec.make  || (ymmRow && ymmRow.make)  || '';
+  const model = dec.model || (ymmRow && ymmRow.model) || '';
+  const rc = await enqueue(() => recallsAndComplaints(make, model, year));
+  log(vin || (make + ' ' + model + ' ' + year), '->', 'recalls', rc && rc.recallCount, 'complaints', rc && rc.complaintCount, 'trim', dec.trim, 'eng', engineStr(dec));
+  fillStrip(host, dec, rc || { recallCount: 0, complaintCount: 0, topIssues: [], recalls: [] });
+}
+
+// ---------- scan loop (RV is a SPA; rows come and go) ----------
+function scan() {
+  document.querySelectorAll('a.work-order-link').forEach(link => {
+    if (!link.dataset.nhtsa) processRow(link);
+  });
+}
+
+GM_addStyle(`
+  .nhtsa-strip{margin-top:5px;font-family:"Segoe UI",sans-serif;}
+  .nhtsa-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
+  .nhtsa-chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;
+    line-height:1.5;white-space:nowrap;border:1px solid transparent;}
+  .nhtsa-load{background:#1e293b;color:#94a3b8;border-color:#334155;}
+  .nhtsa-spec{background:#1e293b;color:#cbd5e1;border-color:#475569;}
+  .nhtsa-recall{background:#7f1d1d;color:#fecaca;border-color:#ef4444;}
+  .nhtsa-ok{background:#14321f;color:#86efac;border-color:#166534;}
+  .nhtsa-issue{background:#78350f;color:#fde68a;border-color:#d97706;}
+  .nhtsa-detail{margin-top:5px;padding:8px 10px;background:#0b1220;border:1px solid #334155;border-radius:8px;
+    max-width:560px;color:#cbd5e1;font-size:11px;}
+  .nhtsa-h{font-weight:800;color:#e2e8f0;margin:4px 0 3px;font-size:11px;text-transform:uppercase;letter-spacing:.3px;}
+  .nhtsa-li{margin:2px 0;line-height:1.35;}
+  .nhtsa-src{margin-top:6px;color:#64748b;font-size:10px;font-style:italic;}
+`);
+
+scan();
+setInterval(scan, 1500);
+log('v0.1 loaded');
+})();
