@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         RV NHTSA Vehicle Insight
 // @namespace    reconclipboard
-// @version      0.3
+// @version      0.4
 // @author       Gabe
-// @description  On the ReconVision dashboard, adds a compact chip strip to each vehicle row: trim + engine size (decoded from the VIN) and known-issue pointers (open NHTSA recalls + the most-complained-about systems for that year/make/model). All free government data, no login. Click the strip to expand details. Standalone test build.
+// @description  On the ReconVision dashboard, adds a compact chip strip to each vehicle row: trim + engine size (decoded from the VIN) and known-issue pointers (open NHTSA recalls + the most-complained-about systems for that year/make/model). Click to expand: highlighted links to NHTSA's full record (recalls, complaints, investigations, bulletins), CarComplaints and RepairPal. All free, no login. Standalone test build.
 // @match        https://app.reconvision.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -223,7 +223,12 @@ function fillStrip(host, dec, rc, vin) {
   if (vin) links.push('<a class="nhtsa-link" target="_blank" rel="noopener" href="https://www.nhtsa.gov/recalls?vin=' + encodeURIComponent(vin) + '">⚠ Recalls for this VIN ↗</a>');
   if (dec.year && dec.make && dec.model) {
     const vurl = 'https://www.nhtsa.gov/vehicle/' + encodeURIComponent(dec.year) + '/' + encodeURIComponent(dec.make.toUpperCase()) + '/' + encodeURIComponent(dec.model.toUpperCase());
-    links.push('<a class="nhtsa-link" target="_blank" rel="noopener" href="' + vurl + '">🔎 Full issues &amp; complaints ↗</a>');
+    links.push('<a class="nhtsa-link" target="_blank" rel="noopener" href="' + vurl + '">🔎 Full NHTSA record — complaints, investigations &amp; bulletins ↗</a>');
+    // third-party "what breaks on this car" references (free, no login) — best-effort deep links
+    const cc = 'https://www.carcomplaints.com/' + encodeURIComponent(ccMake(dec.make)) + '/' + encodeURIComponent(ccSeg(dec.model)) + '/' + encodeURIComponent(dec.year) + '/';
+    links.push('<a class="nhtsa-link nhtsa-link-alt" target="_blank" rel="noopener" href="' + cc + '">🔧 Common problems — CarComplaints ↗</a>');
+    const rp = 'https://repairpal.com/' + encodeURIComponent(String(dec.make).toLowerCase()) + '/' + encodeURIComponent(String(dec.model).toLowerCase().replace(/\s+/g, '-'));
+    links.push('<a class="nhtsa-link nhtsa-link-alt" target="_blank" rel="noopener" href="' + rp + '">🛠 Repair guide &amp; costs — RepairPal ↗</a>');
   }
   if (links.length) html += '<div class="nhtsa-links">' + links.join('') + '</div>';
   html += '<div class="nhtsa-src">NHTSA — guidance only, not car-specific.</div>';
@@ -245,6 +250,10 @@ function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': 
 function titleCase(s) {
   return String(s).toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase());
 }
+// CarComplaints uses these makes all-caps; everything else is Title Case (Kia, Ford, ...)
+const CC_MAKE = { 'GMC': 'GMC', 'BMW': 'BMW', 'RAM': 'RAM', 'GM': 'GM', 'MINI': 'MINI', 'MERCEDES-BENZ': 'Mercedes-Benz' };
+function ccMake(m) { const u = String(m || '').toUpperCase(); return CC_MAKE[u] || titleCase(m); }
+function ccSeg(s) { return titleCase(s).trim().replace(/\s+/g, '_'); }
 
 // ---------- per-row processing ----------
 async function processRow(link) {
@@ -297,10 +306,12 @@ GM_addStyle(`
   .nhtsa-link{display:block;padding:6px 9px;background:#172554;color:#bfdbfe !important;border:1px solid #3b82f6;
     border-radius:6px;font-weight:700;font-size:11px;text-decoration:none;text-align:center;}
   .nhtsa-link:hover{background:#1e3a8a;color:#dbeafe !important;}
+  .nhtsa-link-alt{background:#1c2a12;color:#d9f99d !important;border-color:#65a30d;}
+  .nhtsa-link-alt:hover{background:#365314;color:#ecfccb !important;}
   .nhtsa-src{margin-top:7px;color:#64748b;font-size:10px;font-style:italic;}
 `);
 
 scan();
 setInterval(scan, 1500);
-log('v0.1 loaded');
+log('v0.4 loaded');
 })();
