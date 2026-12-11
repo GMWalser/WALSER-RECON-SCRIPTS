@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         RV NHTSA Vehicle Insight
 // @namespace    reconclipboard
-// @version      0.5
+// @version      0.6
 // @author       Gabe
-// @description  On the ReconVision dashboard, adds a one-line cliff-notes bar to each vehicle row: recall flag (red/amber/green), the top systems to check, and trim+engine (decoded from the VIN). Click for a tight card: recall areas, most-reported owner issues, and highlighted links to NHTSA, CarComplaints and RepairPal. All free, no login. Standalone test build.
+// @description  On the ReconVision dashboard, adds a one-line cliff-notes bar to each vehicle row: recall flag (red/amber/green), the specific failures owners actually report (transmission, head gasket, oil consumption, etc. — mined from NHTSA complaint text, not the vague category), and trim+engine from the VIN. Click for a card with each known issue + its report count, plus links to NHTSA, CarComplaints and RepairPal. All free, no login. Standalone test build.
 // @match        https://app.reconvision.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -108,9 +108,50 @@ function uniqueRecallSystems(results) {
   return out;
 }
 
+// The REAL known problems live in the free-text complaint descriptions, not the
+// coarse "POWER TRAIN" category. Scan the summaries for specific failure terms.
+// [pattern, label]. Each complaint counts a label at most once.
+const ISSUE_PATTERNS = [
+  [/transmission|torque converter|\bcvt\b|shudder|limp mode|won'?t shift|hard shift|slip(s|ping|ped)?\b|flare|gear ?box/i, 'Transmission'],
+  [/head gasket/i, 'Head gasket'],
+  [/oil consum|burn(s|ing|ed)? oil|excessive oil|loss of oil|low oil|oil leak/i, 'Oil consumption / leak'],
+  [/timing chain|timing belt|cam ?phaser|chain tensioner|rattle on (cold )?start/i, 'Timing chain / phasers'],
+  [/water pump/i, 'Water pump'],
+  [/radiator|coolant|overheat|cooling system|thermostat/i, 'Cooling / overheating'],
+  [/turbo|wastegate|boost/i, 'Turbocharger'],
+  [/misfire|spark ?plug|ignition coil|rough idle|carbon build/i, 'Misfire / ignition'],
+  [/fuel pump|fuel injector|injector|fuel system|fuel sending/i, 'Fuel system'],
+  [/wheel bearing|hub bearing/i, 'Wheel bearing'],
+  [/alternator/i, 'Alternator'],
+  [/battery drain|parasitic draw|dead battery|battery dies|keeps dying/i, 'Battery drain'],
+  [/\ba\/?c\b|air condition|ac compressor|evaporator|blend door|no cold air/i, 'A/C'],
+  [/brake|rotor|caliper|\babs\b|brake pedal/i, 'Brakes'],
+  [/suspension|strut|\bshock(s| absorber)?\b|control arm|ball joint|sway bar|lower arm/i, 'Suspension'],
+  [/steering|rack and pinion|steering wheel|power steering|electric steering/i, 'Steering'],
+  [/sunroof|moonroof|panoramic roof/i, 'Sunroof'],
+  [/\begr\b|\bdef\b|emission|catalytic|\bdpf\b|regen|check engine/i, 'Emissions / CEL'],
+  [/paint|peel|clear ?coat|rust|corrosion|bubbl/i, 'Paint / rust'],
+  [/infotainment|touchscreen|\bscreen\b|\bsync\b|bluetooth|back ?up camera|rear camera|apple carplay|android auto/i, 'Infotainment / camera'],
+  [/door latch|door handle|window regulator|window motor|window (won'?t|will not)|liftgate|tailgate/i, 'Doors / windows'],
+  [/stall(s|ing|ed)?|loss of power|shut(s)? off while|engine (fail|seiz|quit)|rod knock|knocking/i, 'Stalling / power loss'],
+  [/lifter|afm|dod|cylinder deactivat/i, 'Lifters / AFM'],
+  [/death wobble|shake at|vibrat/i, 'Vibration / wobble'],
+];
+function knownIssuesFromComplaints(results) {
+  const counts = {};
+  (results || []).forEach(x => {
+    const s = String(x.summary || '');
+    if (!s) return;
+    const hit = new Set();
+    for (const [re, label] of ISSUE_PATTERNS) { if (re.test(s)) hit.add(label); }
+    hit.forEach(l => counts[l] = (counts[l] || 0) + 1);
+  });
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n }));
+}
+
 async function recallsAndComplaints(make, model, year) {
   if (!make || !model || !year) return { recallCount: 0, recallSystems: [], complaintCount: 0, topIssues: [] };
-  const ck = 'nhtsa_rc2_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
+  const ck = 'nhtsa_rc3_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
   const c = cacheGet(ck, 7);               // refresh weekly
   if (c) return c;
   const base = '?make=' + encodeURIComponent(make) + '&model=' + encodeURIComponent(model) + '&modelYear=' + encodeURIComponent(year);
@@ -123,7 +164,8 @@ async function recallsAndComplaints(make, model, year) {
     recallCount: rec.Count != null ? rec.Count : (rec.count != null ? rec.count : recResults.length),
     recallSystems: uniqueRecallSystems(recResults),
     complaintCount: com.count != null ? com.count : (com.Count != null ? com.Count : comResults.length),
-    topIssues: topComplaintSystems(comResults),
+    knownIssues: knownIssuesFromComplaints(comResults),   // specific failures from free text
+    topIssues: topComplaintSystems(comResults),           // coarse category fallback
   };
   cacheSet(ck, out);
   return out;
@@ -178,7 +220,9 @@ function fillStrip(host, dec, rc, vin) {
   host.className = 'nhtsa-strip';
   host.innerHTML = '';
   const recall = rc.recallCount > 0;
-  const look = (rc.topIssues || []).filter(i => meaningful(i.name)).map(i => i.name);
+  // specific failures from free text preferred; fall back to coarse category
+  const known = (rc.knownIssues || []).filter(i => meaningful(i.name));
+  const look = (known.length ? known : (rc.topIssues || []).filter(i => meaningful(i.name))).map(i => i.name);
   host.classList.add(recall ? 'nhtsa-flag' : (look.length ? 'nhtsa-watch' : 'nhtsa-clear'));
 
   // --- the one-line bar ---
@@ -187,9 +231,9 @@ function fillStrip(host, dec, rc, vin) {
   const spec = [dec.trim, engineStr(dec)].filter(Boolean).join(' ');
   const seg = [];
   seg.push('<b class="nhtsa-stat">' + (recall ? '🔴 ' + rc.recallCount + ' recall' + (recall && rc.recallCount === 1 ? '' : 's') : '🟢 no recalls') + '</b>');
-  if (look.length) seg.push('<span class="nhtsa-look">⚡ check: ' + look.slice(0, 2).map(esc).join(', ') + '</span>');
+  if (look.length) seg.push('<span class="nhtsa-look">⚡ ' + look.slice(0, 2).map(esc).join(', ') + '</span>');
   if (spec) seg.push('<span class="nhtsa-spec2">' + esc(spec) + '</span>');
-  bar.innerHTML = seg.join('<span class="nhtsa-sep">·</span>') + '<span class="nhtsa-caret">▾</span>';
+  bar.innerHTML = seg.join('<span class="nhtsa-sep">·</span>');
   host.appendChild(bar);
 
   // --- the card (collapsed) ---
@@ -202,7 +246,12 @@ function fillStrip(host, dec, rc, vin) {
     html += '<div class="nhtsa-sec"><div class="nhtsa-k nhtsa-k-bad">⚠ Open recalls · ' + rc.recallCount + '</div>'
          +  '<div class="nhtsa-tags">' + (sys.length ? sys.map(s => '<span class="nhtsa-tag t-bad">' + esc(s) + '</span>').join('') : '<span class="nhtsa-mut">open the VIN link below</span>') + '</div></div>';
   }
-  if (look.length) {
+  if (known.length) {
+    const w = known.slice(0, 8);
+    html += '<div class="nhtsa-sec"><div class="nhtsa-k">🔧 Known issues — owner reports'
+         +  (rc.complaintCount ? ' <span class="nhtsa-mut">· ' + rc.complaintCount + ' total</span>' : '') + '</div>'
+         +  '<div class="nhtsa-tags">' + w.map(i => '<span class="nhtsa-tag">' + esc(i.name) + ' <b class="nhtsa-n">' + i.n + '</b></span>').join('') + '</div></div>';
+  } else if (look.length) {
     const w = look.slice(0, 6);
     html += '<div class="nhtsa-sec"><div class="nhtsa-k">🔍 Owners most report'
          +  (rc.complaintCount ? ' <span class="nhtsa-mut">· ' + rc.complaintCount + ' reports</span>' : '') + '</div>'
@@ -279,24 +328,23 @@ function scan() {
 GM_addStyle(`
   .nhtsa-strip{position:relative;margin-top:5px;font-family:"Segoe UI",system-ui,sans-serif;}
   /* one-line cliff-notes bar, color-coded by a left accent */
-  .nhtsa-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-    padding:4px 9px 4px 10px;border-radius:7px;cursor:pointer;user-select:none;
-    font-size:12px;line-height:1.4;background:#0e1626;border:1px solid #334155;
+  .nhtsa-bar{display:flex;align-items:baseline;gap:3px 7px;flex-wrap:wrap;box-sizing:border-box;
+    width:100%;max-width:340px;padding:5px 9px;border-radius:7px;cursor:pointer;user-select:none;
+    font-size:12px;line-height:1.35;background:#0e1626;border:1px solid #334155;
     border-left-width:4px;transition:background .12s;}
-  .nhtsa-bar:hover{background:#15213a;}
+  .nhtsa-bar:hover{background:#15213a;border-color:#475569;}
   .nhtsa-loading .nhtsa-bar{cursor:default;border-left-color:#475569;}
   .nhtsa-flag  .nhtsa-bar{border-left-color:#ef4444;}
   .nhtsa-watch .nhtsa-bar{border-left-color:#f59e0b;}
   .nhtsa-clear .nhtsa-bar{border-left-color:#22c55e;}
+  .nhtsa-open   .nhtsa-bar{background:#15213a;border-color:#475569;}
   .nhtsa-stat{white-space:nowrap;font-weight:800;letter-spacing:.2px;}
   .nhtsa-flag  .nhtsa-stat{color:#fca5a5;}
   .nhtsa-clear .nhtsa-stat{color:#86efac;}
   .nhtsa-watch .nhtsa-stat{color:#86efac;}
-  .nhtsa-look{color:#fde68a;font-weight:700;white-space:nowrap;}
-  .nhtsa-spec2{color:#94a3b8;white-space:nowrap;}
+  .nhtsa-look{color:#fde68a;font-weight:700;}
+  .nhtsa-spec2{color:#94a3b8;}
   .nhtsa-sep{color:#475569;}
-  .nhtsa-caret{margin-left:auto;color:#64748b;font-size:10px;}
-  .nhtsa-open .nhtsa-caret{transform:rotate(180deg);}
   /* the card */
   .nhtsa-card{position:absolute;top:100%;left:0;margin-top:5px;z-index:2147483000;
     width:340px;max-width:72vw;padding:11px 12px;background:#0b1220;border:1px solid #334155;
@@ -309,6 +357,7 @@ GM_addStyle(`
   .nhtsa-tag{display:inline-block;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:700;
     background:#1e293b;color:#cbd5e1;border:1px solid #475569;}
   .nhtsa-tag.t-bad{background:#450a0a;color:#fecaca;border-color:#b91c1c;}
+  .nhtsa-n{color:#fbbf24;font-weight:800;margin-left:2px;}
   .nhtsa-mut{color:#64748b;}
   .nhtsa-links{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:4px;}
   .nhtsa-link{display:block;padding:7px 8px;background:#172554;color:#bfdbfe !important;border:1px solid #3b82f6;
@@ -321,5 +370,5 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 1500);
-log('v0.5 loaded');
+log('v0.6 loaded');
 })();
