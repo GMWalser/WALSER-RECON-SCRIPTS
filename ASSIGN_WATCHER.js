@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Safety Assign Watcher
 // @namespace    reconclipboard
-// @version      1.6
+// @version      1.7
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
-// @description  Watches Safety Fast Pass / Team 2 / Team 4 in the background and pops a notification the moment a vehicle gets a tech dispatched while its FILTERS FILLED marker is still red, so the filter room can pull parts. Toggle on/off from the button on any ReconVision page OR from the Tampermonkey menu (off by default).
+// @description  Watches Safety Fast Pass / Team 2 / Team 4 in the background and pops a notification the moment a vehicle gets a tech dispatched while its FILTERS FILLED marker is still red, so the filter room can pull parts. Toggle on/off from the Tampermonkey menu (off by default).
 // @match        https://app.reconvision.com/*
 // @grant        GM_notification
 // @grant        GM_registerMenuCommand
@@ -124,39 +124,7 @@ async function poll() {
   log('poll done — ' + total + ' assigned/unfilled car(s) across the 3 buckets');
 }
 
-// ---- on/off toggle button ------------------------------------------
-function buildToggle() {
-  if (document.getElementById('wr-theme-assign-toggle')) return;
-  const b = document.createElement('button');
-  b.id = 'wr-theme-assign-toggle';              // id starts "wr-theme" so Page Themes won't repaint it
-  b.type = 'button';
-  b.style.cssText = 'position:fixed;bottom:14px;left:14px;z-index:2147483646;color:#fff;border:2px solid;'
-    + 'border-radius:20px;padding:6px 14px;font:700 12px "Segoe UI",sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4);';
-  function paint() {
-    const on = isOn();
-    let cnt = null;
-    try { const c = localStorage.getItem(COUNT_KEY); if (c !== null) cnt = parseInt(c, 10); } catch (e) {}
-    b.textContent = on ? ('🔔 Filter Alerts: ON' + (cnt != null ? ' • ' + cnt + ' watching' : '')) : '🔕 Filter Alerts: OFF';
-    b.style.background = on ? '#15803d' : '#374151';
-    b.style.borderColor = on ? '#22c55e' : '#6b7280';
-    b.title = on ? 'Notify when a tech is assigned and filters are not filled. Click to turn OFF.'
-                 : 'Filter-room alerts are off. Click to turn ON for your shift.';
-  }
-  b.onclick = () => {
-    const now = !isOn();
-    setOn(now);
-    paint();
-    if (now) {
-      try { localStorage.removeItem(NOTIFIED_KEY); } catch (e) {}   // fresh start: re-ping everything that needs filters now
-      poll();
-    }
-  };
-  paint();
-  document.body.appendChild(b);
-  setInterval(paint, 2000);                      // reflect on/off changes made in other tabs
-}
-
-// ---- Tampermonkey menu toggle (same state as the on-page button) ----
+// ---- Tampermonkey menu toggle (the only control; no on-page button) ----
 function toggleWatch() {
   const now = !isOn();
   setOn(now);
@@ -165,7 +133,6 @@ function toggleWatch() {
     poll();
   }
   registerMenu();   // refresh the menu label to match the new state
-  // the on-page button (if present) repaints itself on its own 2s interval
 }
 let menuId;
 function registerMenu() {
@@ -176,8 +143,7 @@ function registerMenu() {
 }
 registerMenu();
 
-buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.6 loaded');
+log('v1.7 loaded');
 })();
