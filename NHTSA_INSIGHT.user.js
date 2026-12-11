@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RV NHTSA Vehicle Insight
 // @namespace    reconclipboard
-// @version      0.1
+// @version      0.2
 // @author       Gabe
 // @description  On the ReconVision dashboard, adds a compact chip strip to each vehicle row: trim + engine size (decoded from the VIN) and known-issue pointers (open NHTSA recalls + the most-complained-about systems for that year/make/model). All free government data, no login. Click the strip to expand details. Standalone test build.
 // @match        https://app.reconvision.com/*
@@ -83,18 +83,34 @@ async function decodeVin(vin) {
   return out;
 }
 
-function topComplaintComponents(results) {
+// reduce NHTSA's long taxonomy to a top-level system name, e.g.
+// "ELECTRICAL SYSTEM:12V/24V/48V BATTERY:CABLES" -> "Electrical System"
+function normSystem(s) {
+  return titleCase(String(s || '').split(':')[0].trim());
+}
+function topComplaintSystems(results) {
   const counts = {};
   (results || []).forEach(x => {
-    const first = String(x.components || '').split(/[,;]/)[0].trim();
-    if (first) counts[first] = (counts[first] || 0) + 1;
+    const name = normSystem(String(x.components || '').split(/[,;]/)[0]);
+    if (name) counts[name] = (counts[name] || 0) + 1;
   });
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n }));
 }
+function uniqueRecallSystems(results) {
+  const seen = new Set(), out = [];
+  (results || []).forEach(x => {
+    String(x.Component || x.component || '').split(/[,;]/).forEach(part => {
+      const name = normSystem(part);
+      const k = name.toUpperCase();
+      if (name && !seen.has(k)) { seen.add(k); out.push(name); }
+    });
+  });
+  return out;
+}
 
 async function recallsAndComplaints(make, model, year) {
-  if (!make || !model || !year) return { recalls: [], recallCount: 0, complaintCount: 0, topIssues: [] };
-  const ck = 'nhtsa_rc_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
+  if (!make || !model || !year) return { recallCount: 0, recallSystems: [], complaintCount: 0, topIssues: [] };
+  const ck = 'nhtsa_rc2_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
   const c = cacheGet(ck, 7);               // refresh weekly
   if (c) return c;
   const base = '?make=' + encodeURIComponent(make) + '&model=' + encodeURIComponent(model) + '&modelYear=' + encodeURIComponent(year);
@@ -104,10 +120,10 @@ async function recallsAndComplaints(make, model, year) {
   const recResults = rec.results || rec.Results || [];
   const comResults = com.results || com.Results || [];
   const out = {
-    recalls: recResults.slice(0, 6).map(x => ({ component: x.Component || x.component || '', summary: x.Summary || x.summary || '' })),
     recallCount: rec.Count != null ? rec.Count : (rec.count != null ? rec.count : recResults.length),
+    recallSystems: uniqueRecallSystems(recResults),
     complaintCount: com.count != null ? com.count : (com.Count != null ? com.Count : comResults.length),
-    topIssues: topComplaintComponents(comResults).slice(0, 6),
+    topIssues: topComplaintSystems(comResults),
   };
   cacheSet(ck, out);
   return out;
@@ -182,27 +198,30 @@ function fillStrip(host, dec, rc) {
 
   host.appendChild(row);
 
-  // detail panel (collapsed)
+  // detail popover (collapsed) -- short, direction-only
   const detail = document.createElement('div');
   detail.className = 'nhtsa-detail';
   detail.style.display = 'none';
   let html = '';
-  if (rc.recalls && rc.recalls.length) {
-    html += '<div class="nhtsa-h">Open recalls (' + rc.recallCount + ')</div>';
-    rc.recalls.forEach(r => {
-      html += '<div class="nhtsa-li"><b>' + esc(titleCase(r.component)) + '</b> — ' + esc((r.summary || '').slice(0, 160)) + '</div>';
-    });
+  if (rc.recallCount > 0) {
+    const sys = (rc.recallSystems || []).slice(0, 8);
+    const extra = (rc.recallSystems || []).length - sys.length;
+    html += '<div class="nhtsa-h">Recalls — check (' + rc.recallCount + ')</div>';
+    html += '<div class="nhtsa-li">' + (sys.map(esc).join(' · ') || '—') + (extra > 0 ? ' <span class="nhtsa-mut">+' + extra + ' more</span>' : '') + '</div>';
+  } else {
+    html += '<div class="nhtsa-li">✓ No open recalls.</div>';
   }
   if (rc.topIssues && rc.topIssues.length) {
-    html += '<div class="nhtsa-h">Most-reported systems (' + rc.complaintCount + ' complaints)</div>';
-    rc.topIssues.forEach(i => { html += '<div class="nhtsa-li">' + i.n + '× ' + esc(titleCase(i.name)) + '</div>'; });
+    const sys = rc.topIssues.slice(0, 5).map(i => esc(i.name)).join(' · ');
+    html += '<div class="nhtsa-h">Watch for</div>';
+    html += '<div class="nhtsa-li">' + sys + '</div>';
   }
-  html += '<div class="nhtsa-src">Source: NHTSA (safercar.gov) — free government data. Guidance only.</div>';
+  html += '<div class="nhtsa-src">NHTSA — guidance only, not car-specific.</div>';
   detail.innerHTML = html;
   host.appendChild(detail);
 
   row.style.cursor = 'pointer';
-  row.title = 'Click for recall + complaint details';
+  row.title = 'Click for recall + complaint direction';
   row.addEventListener('click', e => {
     e.preventDefault(); e.stopPropagation();
     detail.style.display = detail.style.display === 'none' ? 'block' : 'none';
@@ -245,7 +264,7 @@ function scan() {
 }
 
 GM_addStyle(`
-  .nhtsa-strip{margin-top:5px;font-family:"Segoe UI",sans-serif;}
+  .nhtsa-strip{position:relative;margin-top:5px;font-family:"Segoe UI",sans-serif;}
   .nhtsa-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
   .nhtsa-chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;
     line-height:1.5;white-space:nowrap;border:1px solid transparent;}
@@ -254,11 +273,14 @@ GM_addStyle(`
   .nhtsa-recall{background:#7f1d1d;color:#fecaca;border-color:#ef4444;}
   .nhtsa-ok{background:#14321f;color:#86efac;border-color:#166534;}
   .nhtsa-issue{background:#78350f;color:#fde68a;border-color:#d97706;}
-  .nhtsa-detail{margin-top:5px;padding:8px 10px;background:#0b1220;border:1px solid #334155;border-radius:8px;
-    max-width:560px;color:#cbd5e1;font-size:11px;}
-  .nhtsa-h{font-weight:800;color:#e2e8f0;margin:4px 0 3px;font-size:11px;text-transform:uppercase;letter-spacing:.3px;}
-  .nhtsa-li{margin:2px 0;line-height:1.35;}
-  .nhtsa-src{margin-top:6px;color:#64748b;font-size:10px;font-style:italic;}
+  .nhtsa-detail{position:absolute;top:100%;left:0;margin-top:4px;z-index:2147483000;
+    width:330px;max-width:70vw;padding:9px 11px;background:#0b1220;border:1px solid #475569;
+    border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.5);color:#cbd5e1;font-size:12px;}
+  .nhtsa-h{font-weight:800;color:#e2e8f0;margin:6px 0 2px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;}
+  .nhtsa-h:first-child{margin-top:0;}
+  .nhtsa-li{margin:1px 0;line-height:1.45;}
+  .nhtsa-mut{color:#64748b;}
+  .nhtsa-src{margin-top:7px;color:#64748b;font-size:10px;font-style:italic;}
 `);
 
 scan();
