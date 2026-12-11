@@ -11,8 +11,8 @@
 // @grant        GM_addStyle
 // @connect      vpic.nhtsa.dot.gov
 // @connect      api.nhtsa.gov
-// @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NHTSA_INSIGHT.js
-// @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NHTSA_INSIGHT.js
+// @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NHTSA_INSIGHT.user.js
+// @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NHTSA_INSIGHT.user.js
 // @run-at       document-idle
 // ==/UserScript==
 
