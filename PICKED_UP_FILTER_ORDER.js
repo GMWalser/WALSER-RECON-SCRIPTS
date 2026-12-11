@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Picked Up Filter Order
 // @namespace    reconclipboard
-// @version      1.8
+// @version      1.9
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PICKED_UP_FILTER_ORDER.js
-// @description  Picked Up bucket: every NON-European car gets a Filters button (opens the RO in RV, ticks the filter lookups, opens PartsTech, opens Tekion) and a check button that adds the note FILTERS ORDERED. Euro cars are skipped (they use Euro Filter Order).
+// @description  Picked Up bucket: every NON-European car at an early inspection stage gets a Filters button (opens the RO in RV, ticks the filter lookups, opens PartsTech, opens Tekion) and a check button that adds the note FILTERS ORDERED. Cars at stage 3 (Detail) or 4 (Dealership Requested Work/Diag/Comeback) are past filters and get no button. Euro cars are skipped (they use Euro Filter Order).
 // @match        https://app.reconvision.com/departments/28149*
 // @match        https://app.reconvision.com/departments/3130*
 // @match        https://app.reconvision.com/departments/3136*
@@ -33,6 +33,16 @@ const MARK = 'data-pu-filters';
 function isEuropean(text) {
   const t = (text || '').toLowerCase();
   return EURO_MAKES.some(m => t.includes(m));
+}
+
+// Inspection stage shows on the row as "1. Safety Inspection", "3. Detail / Pics / Sticks",
+// "4. Dealership Requested Work/Diag/Comeback", etc. Cars at stage 3 or 4 are past the
+// filter-pull step, so they get NO 🔧 Filters button.
+const NO_FILTER_STAGES = [3, 4];
+function stageNum(link) {
+  const el = link.querySelector('.info-bar__item--type');
+  const m = el ? (el.innerText || '').trim().match(/^(\d+)/) : null;
+  return m ? parseInt(m[1], 10) : null;
 }
 
 function waitFor(fn, timeoutMs) {
@@ -173,24 +183,31 @@ function bucketScan() {
     if (!m || !stock) return;
     link.setAttribute(MARK, '1');
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'wr-theme-pu-filters-' + m[1];        // keeps its colors under any theme
-    btn.textContent = '🔧 Filters';
-    btn.title = 'Open RO in RV + Tekion and look up filters in PartsTech';
-    btn.style.cssText = 'display:inline-block;margin-top:4px;padding:3px 9px;background:#0f766e;color:#ccfbf1;border:1px solid #14b8a6;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;font-family:"Segoe UI",sans-serif;white-space:nowrap;';
-    btn.addEventListener('click', e => {
-      e.preventDefault(); e.stopPropagation();
-      log('Filters button -> opening WO', m[1], ymm);
-      window.open('https://app.reconvision.com/work_orders/' + m[1] + '/edit' + HASH_KEY, '_blank');
-    });
     if (!stock.classList.contains('rv-fs-stacked')) {
       stock.style.display = 'flex';
       stock.style.flexDirection = 'column';
       stock.style.alignItems = 'flex-start';
     }
-    stock.appendChild(btn);
-    addOrderedButton(link, m[1]);
+
+    // Stage 3/4 cars are past filters -> no Filters pull button, no FILTERS ORDERED button.
+    const stage = stageNum(link);
+    if (!NO_FILTER_STAGES.includes(stage)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'wr-theme-pu-filters-' + m[1];        // keeps its colors under any theme
+      btn.textContent = '🔧 Filters';
+      btn.title = 'Open RO in RV + Tekion and look up filters in PartsTech';
+      btn.style.cssText = 'display:inline-block;margin-top:4px;padding:3px 9px;background:#0f766e;color:#ccfbf1;border:1px solid #14b8a6;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;font-family:"Segoe UI",sans-serif;white-space:nowrap;';
+      btn.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        log('Filters button -> opening WO', m[1], ymm);
+        window.open('https://app.reconvision.com/work_orders/' + m[1] + '/edit' + HASH_KEY, '_blank');
+      });
+      stock.appendChild(btn);
+      addOrderedButton(link, m[1]);
+    } else {
+      log('WO', m[1], 'is stage', stage, '-> no Filters button');
+    }
     if (FILLED_DEPTS.includes(currentDept())) addFilledButton(stock, m[1]);
   });
 }
@@ -238,5 +255,5 @@ async function doFilters() {
 if (/^\/departments\/(28149|3130|3136|23406|3160|3881|3131|3985)/.test(location.pathname)) initBucket();
 else if (/\/work_orders\/\d+\/edit/.test(location.pathname) && location.hash === HASH_KEY) doFilters();
 
-log('v1.8 loaded');
+log('v1.9 loaded');
 })();
