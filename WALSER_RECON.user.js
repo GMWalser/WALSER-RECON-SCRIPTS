@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1209.1728
+// @version      2026.1211.1342
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14299,8 +14299,8 @@ try { new MutationObserver(run).observe(document.body, { childList: true, subtre
 
 });
 
-// ===== Safety Assign Watcher v1.5  (ASSIGN_WATCHER.js) =====
-WR.add('assign_watch', 'Safety Assign Watcher', '1.5', ['https://app.reconvision.com/*'], 'document-idle',
+// ===== Safety Assign Watcher v1.6  (ASSIGN_WATCHER.js) =====
+WR.add('assign_watch', 'Safety Assign Watcher', '1.6', ['https://app.reconvision.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14447,10 +14447,30 @@ function buildToggle() {
   setInterval(paint, 2000);                      // reflect on/off changes made in other tabs
 }
 
+// ---- Tampermonkey menu toggle (same state as the on-page button) ----
+function toggleWatch() {
+  const now = !isOn();
+  setOn(now);
+  if (now) {
+    try { localStorage.removeItem(NOTIFIED_KEY); } catch (e) {}   // fresh start: re-ping everything that needs filters now
+    poll();
+  }
+  registerMenu();   // refresh the menu label to match the new state
+  // the on-page button (if present) repaints itself on its own 2s interval
+}
+let menuId;
+function registerMenu() {
+  const label = isOn() ? '🔕 Filter Room: ON — click to turn OFF'
+                       : '🔔 Filter Room: OFF — click to turn ON';
+  try { menuId = GM_registerMenuCommand(label, toggleWatch, menuId !== undefined ? { id: menuId } : undefined); }
+  catch (e) { menuId = GM_registerMenuCommand(label, toggleWatch); }
+}
+registerMenu();
+
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.5 loaded');
+log('v1.6 loaded');
 })();
 
 });

@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         Safety Assign Watcher
 // @namespace    reconclipboard
-// @version      1.5
+// @version      1.6
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/ASSIGN_WATCHER.js
-// @description  Watches Safety Fast Pass / Team 2 / Team 4 in the background and pops a notification the moment a vehicle gets a tech dispatched while its FILTERS FILLED marker is still red, so the filter room can pull parts. Toggle on/off from the button on any ReconVision page (off by default).
+// @description  Watches Safety Fast Pass / Team 2 / Team 4 in the background and pops a notification the moment a vehicle gets a tech dispatched while its FILTERS FILLED marker is still red, so the filter room can pull parts. Toggle on/off from the button on any ReconVision page OR from the Tampermonkey menu (off by default).
 // @match        https://app.reconvision.com/*
 // @grant        GM_notification
+// @grant        GM_registerMenuCommand
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -155,8 +156,28 @@ function buildToggle() {
   setInterval(paint, 2000);                      // reflect on/off changes made in other tabs
 }
 
+// ---- Tampermonkey menu toggle (same state as the on-page button) ----
+function toggleWatch() {
+  const now = !isOn();
+  setOn(now);
+  if (now) {
+    try { localStorage.removeItem(NOTIFIED_KEY); } catch (e) {}   // fresh start: re-ping everything that needs filters now
+    poll();
+  }
+  registerMenu();   // refresh the menu label to match the new state
+  // the on-page button (if present) repaints itself on its own 2s interval
+}
+let menuId;
+function registerMenu() {
+  const label = isOn() ? '🔕 Filter Room: ON — click to turn OFF'
+                       : '🔔 Filter Room: OFF — click to turn ON';
+  try { menuId = GM_registerMenuCommand(label, toggleWatch, menuId !== undefined ? { id: menuId } : undefined); }
+  catch (e) { menuId = GM_registerMenuCommand(label, toggleWatch); }
+}
+registerMenu();
+
 buildToggle();
 setInterval(poll, POLL_MS);
 if (isOn()) poll();
-log('v1.5 loaded');
+log('v1.6 loaded');
 })();
