@@ -51,6 +51,7 @@ SCRIPTS = [
     ('gp_setter',        'GP_PRICE_SETTER.js'),
     ('po_qty_prefix',    'PO_QTY_PREFIX.js'),
     ('assign_watch',     'ASSIGN_WATCHER.js'),
+    ('stock_vin_copy',   'STOCK_VIN_COPY.js'),
 ]
 
 RAW = 'https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js'
