@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Stock + VIN Quick Copy
 // @namespace    reconclipboard
-// @version      2.1
+// @version      2.2
 // @author       Gabe
 // @description  Re-orders each dashboard row into a quick-to-read sequence (photo, DMS RO#, Stock#, VIN, vehicle, mileage, Inv#, inspection+date, cycle time, dispatch/buttons, tag last) by MOVING the real elements so the order is guaranteed. Hides the estimate time, makes Stock# a one-click copy chip, and makes the VIN click-to-copy.
 // @match        https://app.reconvision.com/departments/*
@@ -196,5 +196,12 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 2500);
-log('v2.1 loaded');
+
+// RV re-renders rows (which wipes our layout). Re-apply instantly instead of
+// waiting for the next 2.5s scan, so you never catch a half-rendered spread row.
+let moT = null;
+const mo = new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(scan, 120); });
+mo.observe(document.body, { childList: true, subtree: true });
+
+log('v2.2 loaded');
 })();

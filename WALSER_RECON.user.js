@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1804
+// @version      2026.1214.1811
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14458,8 +14458,8 @@ log('v1.7 loaded');
 
 });
 
-// ===== Stock + VIN Quick Copy v2.1  (STOCK_VIN_COPY.js) =====
-WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '2.1', ['https://app.reconvision.com/departments/*'], 'document-idle',
+// ===== Stock + VIN Quick Copy v2.2  (STOCK_VIN_COPY.js) =====
+WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '2.2', ['https://app.reconvision.com/departments/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14649,7 +14649,14 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 2500);
-log('v2.1 loaded');
+
+// RV re-renders rows (which wipes our layout). Re-apply instantly instead of
+// waiting for the next 2.5s scan, so you never catch a half-rendered spread row.
+let moT = null;
+const mo = new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(scan, 120); });
+mo.observe(document.body, { childList: true, subtree: true });
+
+log('v2.2 loaded');
 })();
 
 });
