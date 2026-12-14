@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1615
+// @version      2026.1214.1629
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14458,8 +14458,8 @@ log('v1.7 loaded');
 
 });
 
-// ===== Stock + VIN Quick Copy v1.1  (STOCK_VIN_COPY.js) =====
-WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '1.1', ['https://app.reconvision.com/departments/*'], 'document-idle',
+// ===== Stock + VIN Quick Copy v1.2  (STOCK_VIN_COPY.js) =====
+WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '1.2', ['https://app.reconvision.com/departments/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14580,11 +14580,32 @@ GM_addStyle(`
   .wr-sv-vinwrap:hover{background:rgba(20,184,166,.18);outline:1px solid rgba(20,184,166,.5);}
   .wr-sv-vinico{font-size:11px;opacity:.7;}
   .wr-sv-vinwrap.wr-sv-copied{background:rgba(34,197,94,.25);outline:1px solid #22c55e;}
+
+  /* ===== ROW RE-ORDER (pure CSS flex order; survives re-renders) ===== */
+  /* desired: photo · DMS RO# · STOCK# · [VIN · vehicle · mileage] · Inv# ·
+              inspection+date · cycle · dispatch/buttons · WBMNCV(tag last) */
+  a.work-order-link .desktop > .info-bar__item--photo-container{order:0 !important;}
+  a.work-order-link .desktop > .info-bar__item--dms-ro-inv{display:contents !important;}  /* split RO# and Inv# apart */
+  a.work-order-link .desktop .info-bar__item--repair-order-number{order:10 !important;}
+  a.work-order-link .desktop > .info-bar__item--stock{order:20 !important;}
+  a.work-order-link .desktop > .info-bar__item--vehicle-info{order:30 !important;}
+  a.work-order-link .desktop .info-bar__item--inv{order:40 !important;}
+  a.work-order-link .desktop > .info-bar__item--inspection-dates{order:50 !important;}
+  a.work-order-link .desktop > .info-bar__item--cycle-times{order:60 !important;}
+  a.work-order-link .desktop > .info-bar__item--dispatched-and-buttons{order:70 !important;}
+  a.work-order-link .desktop > .info-bar__item--tag{order:80 !important;}
+  /* inside the vehicle column: VIN, then vehicle, then mileage */
+  a.work-order-link .info-bar__item--vehicle-info .info-bar__item--vin{order:1 !important;}
+  a.work-order-link .info-bar__item--vehicle-info .info-bar__item--make{order:2 !important;}
+  a.work-order-link .info-bar__item--vehicle-info .info-bar__item--mileage{order:3 !important;}
+  a.work-order-link .info-bar__item--vehicle-info .nhtsa-strip{order:4 !important;}
+  /* drop the estimate time, keep the date */
+  a.work-order-link .info-bar__item--date-time .time-form{display:none !important;}
 `);
 
 scan();
 setInterval(scan, 2500);
-log('v1.1 loaded');
+log('v1.2 loaded');
 })();
 
 });

@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Stock + VIN Quick Copy
 // @namespace    reconclipboard
-// @version      1.1
+// @version      1.2
 // @author       Gabe
-// @description  On every dashboard bucket: shrinks the oversized stock number and makes it a one-click copy chip (STOCK #). Also makes the VIN already shown in the vehicle column click-to-copy. No layout overflow, nothing duplicated.
+// @description  On every dashboard bucket: re-orders the row into a sensible, quick-to-read layout (DMS RO#, Stock#, VIN, vehicle, mileage, Inv#, inspection+date, cycle time, dispatch/buttons, then the tag last), hides the estimate time, shrinks the stock number into a one-click copy chip, and makes the VIN click-to-copy. Re-order is pure CSS so it survives dashboard refreshes and can't break clicking.
 // @match        https://app.reconvision.com/departments/*
 // @grant        GM_addStyle
 // @run-at       document-idle
@@ -127,9 +127,30 @@ GM_addStyle(`
   .wr-sv-vinwrap:hover{background:rgba(20,184,166,.18);outline:1px solid rgba(20,184,166,.5);}
   .wr-sv-vinico{font-size:11px;opacity:.7;}
   .wr-sv-vinwrap.wr-sv-copied{background:rgba(34,197,94,.25);outline:1px solid #22c55e;}
+
+  /* ===== ROW RE-ORDER (pure CSS flex order; survives re-renders) ===== */
+  /* desired: photo · DMS RO# · STOCK# · [VIN · vehicle · mileage] · Inv# ·
+              inspection+date · cycle · dispatch/buttons · WBMNCV(tag last) */
+  a.work-order-link .desktop > .info-bar__item--photo-container{order:0 !important;}
+  a.work-order-link .desktop > .info-bar__item--dms-ro-inv{display:contents !important;}  /* split RO# and Inv# apart */
+  a.work-order-link .desktop .info-bar__item--repair-order-number{order:10 !important;}
+  a.work-order-link .desktop > .info-bar__item--stock{order:20 !important;}
+  a.work-order-link .desktop > .info-bar__item--vehicle-info{order:30 !important;}
+  a.work-order-link .desktop .info-bar__item--inv{order:40 !important;}
+  a.work-order-link .desktop > .info-bar__item--inspection-dates{order:50 !important;}
+  a.work-order-link .desktop > .info-bar__item--cycle-times{order:60 !important;}
+  a.work-order-link .desktop > .info-bar__item--dispatched-and-buttons{order:70 !important;}
+  a.work-order-link .desktop > .info-bar__item--tag{order:80 !important;}
+  /* inside the vehicle column: VIN, then vehicle, then mileage */
+  a.work-order-link .info-bar__item--vehicle-info .info-bar__item--vin{order:1 !important;}
+  a.work-order-link .info-bar__item--vehicle-info .info-bar__item--make{order:2 !important;}
+  a.work-order-link .info-bar__item--vehicle-info .info-bar__item--mileage{order:3 !important;}
+  a.work-order-link .info-bar__item--vehicle-info .nhtsa-strip{order:4 !important;}
+  /* drop the estimate time, keep the date */
+  a.work-order-link .info-bar__item--date-time .time-form{display:none !important;}
 `);
 
 scan();
 setInterval(scan, 2500);
-log('v1.1 loaded');
+log('v1.2 loaded');
 })();
