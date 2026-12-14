@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1835
+// @version      2026.1214.1841
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -58,36 +58,45 @@
 
 // =====================================================================
 //  KILL SWITCH  (author only) -- PERMANENT, ONE WAY, NO UNDO
-//  If ReconVision / Tekion change enough that these scripts misbehave,
-//  shut EVERY Walser script off for EVERYONE from this one line:
-//     1. set  KILL_ALL = true  (below)
-//     2. commit + push  -- or just edit this line on GitHub; the Action
+//  To shut EVERY Walser script off for EVERYONE, for good:
+//     1. type the shutdown password between the quotes on the KILL_CODE
+//        line below, e.g.   const KILL_CODE = 'the-password';
+//     2. commit + push  -- or just edit that line on GitHub; the Action
 //        rebuilds WALSER_RECON.user.js for you
-//     3. within a day every browser auto-updates, sees the kill, and
-//        writes a permanent "dead" mark into its own Tampermonkey storage
-//  Once a browser has seen the kill it stays dead FOR GOOD: flipping this
-//  back to false, or removing it entirely in a later version, will NOT
-//  bring it back. (The only way back is to manually delete the stored
-//  '__killed_for_good' value in that browser's Tampermonkey.)
+//     3. within a day every browser auto-updates, checks the password, and
+//        (if correct) writes a permanent "dead" mark into its own
+//        Tampermonkey storage.
+//  After that it stays dead FOR GOOD: clearing KILL_CODE again, or removing
+//  it in a later version, will NOT bring it back. (Only way back is to
+//  manually delete the stored '__killed_for_good' value in that browser.)
+//  The password is checked against the hash below, so ONLY someone who knows
+//  the real password can trigger the kill -- not just anyone with repo access.
+//  Leave KILL_CODE empty ('') for normal operation.
 // =====================================================================
-const KILL_ALL = false;
-const DEAD_KEY = '__killed_for_good';
-// Password-gated manual shutdown (Tampermonkey menu -> "Emergency shutdown").
-// Lets you permanently kill ONE computer on the spot, no GitHub push needed.
-// Stored as a SHA-256 hash so the real password isn't readable here.
-// Default password is  walser-killswitch  -- to change it, run in a terminal:
-//     printf '%s' 'YOUR-NEW-PASSWORD' | sha256sum
-// and paste the resulting hash below.
-const KILL_PW_SHA256 = '604f808c30cb365f092c6d86edf6f64fbf39146ccf1082540a12a9820327724c';
-if (KILL_ALL) { try { GM_setValue(DEAD_KEY, true); } catch (e) {} }   // burn it in, permanently
+const KILL_CODE = '';
+const KILL_HASH = 'd460411664d788233640597d36867cda07bad170f5957383cedb4a89ed66884e';
+const DEAD_KEY  = '__killed_for_good';
+
+// Already killed on this computer? stay dead, every load, forever.
 let _dead = false;
-try { _dead = KILL_ALL || GM_getValue(DEAD_KEY, false); } catch (e) { _dead = KILL_ALL; }
+try { _dead = GM_getValue(DEAD_KEY, false); } catch (e) {}
 if (_dead) {
   try {
-    console.log('[Walser Recon] KILL SWITCH -- all Walser scripts are permanently disabled.');
+    console.log('[Walser Recon] all Walser scripts are permanently disabled.');
     if (window.top === window) GM_registerMenuCommand('⛔ Walser scripts are OFF (permanently disabled)', function () {});
   } catch (e) {}
   return;                       // load nothing: no scripts, no menus, no timers -- ever again
+}
+// Not dead yet: if the correct shutdown password was entered on GitHub, burn
+// in the permanent "dead" mark. (Hash check is async -> takes effect on the
+// next page load, then it is permanent.)
+if (KILL_CODE) {
+  try {
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(KILL_CODE)).then(function (buf) {
+      var hex = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      if (hex === KILL_HASH) { try { GM_setValue(DEAD_KEY, true); } catch (e) {} }
+    }).catch(function () {});
+  } catch (e) {}
 }
 
 const LOG = '[Walser Recon]';
@@ -14670,23 +14679,6 @@ WR.list.forEach(s => {
   });
 });
 GM_registerMenuCommand('📊 Script speed report (this page)', speedReport);
-
-// ---- Password-gated emergency shutdown (permanent, this computer) ----
-async function emergencyShutdown() {
-  const pw = prompt('EMERGENCY SHUTDOWN\n\nEnter the shutdown password.\nThis permanently turns OFF every Walser script on THIS computer. There is no undo.');
-  if (!pw) return;
-  let hex = '';
-  try {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw));
-    hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-  } catch (e) { alert('Could not check the password in this browser.'); return; }
-  if (hex !== KILL_PW_SHA256) { alert('Wrong password. Nothing was changed.'); return; }
-  if (!confirm('Password OK.\n\nPermanently shut down ALL Walser scripts on this computer now?\nThis CANNOT be undone from the menu.')) return;
-  try { _set(DEAD_KEY, true); } catch (e) {}
-  alert('All Walser scripts are now permanently OFF on this computer.');
-  location.reload();
-}
-GM_registerMenuCommand('🛑 Emergency shutdown (password)…', emergencyShutdown);
 GM_registerMenuCommand('📥 Import saved data from an old script…', showImport);
 
 // ---- Per-RO recorder: steps + speed, one log per RO (last 15 ROs kept) ----
