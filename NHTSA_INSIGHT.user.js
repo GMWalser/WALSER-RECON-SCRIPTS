@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RV NHTSA Vehicle Insight
 // @namespace    reconclipboard
-// @version      0.8
+// @version      0.9
 // @author       Gabe
 // @description  On the ReconVision dashboard, adds a one-line cliff-notes bar to each vehicle row: recall flag, the specific failures owners actually report (mined from NHTSA complaint text, not the vague category), and trim+engine from the VIN. Click for a card with each known issue + its report count (hover a tag for its most-mentioned causes), plus links to NHTSA, CarComplaints and RepairPal. All free, no login. Standalone test build.
 // @match        https://app.reconvision.com/*
@@ -137,62 +137,57 @@ const ISSUE_PATTERNS = [
   [/lifter|afm|dod|cylinder deactivat/i, 'Lifters / AFM'],
   [/death wobble|shake at|vibrat/i, 'Vibration / wobble'],
 ];
-// Specific parts/root causes to look for INSIDE the complaints of a given issue,
-// so hovering "Stalling / power loss" can say "often: fuel pump, throttle body".
-const CAUSE_TERMS = [
-  [/fuel pump/i, 'fuel pump'],
-  [/throttle body|throttle position|electronic throttle/i, 'throttle body'],
-  [/torque converter/i, 'torque converter'],
-  [/valve body|shift solenoid|transmission/i, 'transmission'],
-  [/turbo|wastegate/i, 'turbo'],
-  [/\b(pcm|ecm|ecu|bcm)\b|computer module|control module/i, 'PCM/computer'],
-  [/wiring|harness|electrical short|bad ground|\bshort circuit\b/i, 'wiring/electrical'],
-  [/\begr\b/i, 'EGR valve'],
-  [/purge valve|evap/i, 'EVAP/purge'],
-  [/cam(shaft)? sensor|crank(shaft)? sensor|position sensor/i, 'cam/crank sensor'],
-  [/timing chain|timing belt|cam phaser|chain tensioner/i, 'timing chain'],
-  [/alternator/i, 'alternator'],
-  [/\bbattery\b/i, 'battery'],
-  [/spark ?plug|ignition coil|coil pack|misfire/i, 'plugs/coils'],
-  [/head gasket/i, 'head gasket'],
-  [/oil pump|oil pressure/i, 'oil pump/pressure'],
-  [/catalytic|o2 sensor|oxygen sensor/i, 'cat/O2 sensor'],
-  [/fuel injector|injector/i, 'injectors'],
-  [/mass air|\bmaf\b/i, 'MAF sensor'],
-  [/water pump/i, 'water pump'],
-  [/thermostat|radiator|overheat/i, 'cooling'],
-  [/lifter|\bafm\b|cylinder deactivat/i, 'lifters/AFM'],
-  [/vacuum leak/i, 'vacuum leak'],
-  [/piston|\brings?\b|rod bearing|rod knock|spun bearing|internal/i, 'internal engine'],
-];
+// Causes are matched PER ISSUE so they can't bleed across (a transmission
+// complaint will never show "throttle body"). Each issue has only its own
+// relevant parts/symptoms. Issues with no list here simply show no causes.
+const SUBCAUSES = {
+  'Transmission': [[/torque converter/i, 'torque converter'], [/valve body/i, 'valve body'], [/(shift )?solenoid/i, 'shift solenoid'], [/\bclutch\b/i, 'clutch'], [/\bcvt\b|pulley/i, 'CVT belt/pulley'], [/\btcm\b|transmission control/i, 'TCM'], [/transmission fluid/i, 'low/burnt fluid'], [/slip|shudder|jerk|hard shift|hesitat|flare|won'?t shift|limp/i, 'slipping/shudder']],
+  'Stalling / power loss': [[/fuel pump/i, 'fuel pump'], [/throttle body|throttle position/i, 'throttle body'], [/cam(shaft)? sensor|crank(shaft)? sensor|position sensor/i, 'cam/crank sensor'], [/\b(pcm|ecm|ecu)\b|computer|control module/i, 'PCM/computer'], [/fuel injector|injector/i, 'injectors'], [/mass air|\bmaf\b/i, 'MAF sensor'], [/spark ?plug|ignition coil|coil/i, 'plugs/coils'], [/fuel filter|fuel pressure/i, 'fuel delivery']],
+  'Misfire / ignition': [[/spark ?plug/i, 'spark plugs'], [/ignition coil|coil pack|\bcoil/i, 'coils'], [/fuel injector|injector/i, 'injectors'], [/mass air|\bmaf\b/i, 'MAF sensor'], [/vacuum leak/i, 'vacuum leak']],
+  'Oil consumption / leak': [[/piston ring|\brings?\b/i, 'piston rings'], [/\bpcv\b/i, 'PCV valve'], [/valve (cover )?(seal|gasket)/i, 'valve cover/seals'], [/rear main/i, 'rear main seal'], [/oil pan|gasket/i, 'gaskets'], [/oil pump/i, 'oil pump']],
+  'Head gasket': [[/overheat/i, 'overheating'], [/coolant/i, 'coolant loss'], [/white smoke/i, 'white smoke'], [/milky|mix/i, 'oil/coolant mixing']],
+  'Timing chain / phasers': [[/tensioner/i, 'tensioner'], [/cam phaser|phaser/i, 'cam phaser'], [/guide/i, 'chain guides'], [/rattle|cold start/i, 'cold-start rattle'], [/stretch/i, 'stretched chain']],
+  'Lifters / AFM': [[/lifter/i, 'collapsed lifter'], [/\bafm\b|\bdod\b|cylinder deactivat/i, 'AFM/DOD'], [/cam(shaft)?/i, 'camshaft'], [/tick|knock|tap/i, 'ticking/knock']],
+  'Cooling / overheating': [[/water pump/i, 'water pump'], [/thermostat/i, 'thermostat'], [/radiator/i, 'radiator'], [/head gasket/i, 'head gasket'], [/hose|coolant leak/i, 'coolant leak'], [/\bfan\b/i, 'cooling fan']],
+  'Turbocharger': [[/wastegate/i, 'wastegate'], [/boost/i, 'boost loss'], [/\bseal|oil (in|line)/i, 'turbo seals'], [/actuator/i, 'actuator']],
+  'Brakes': [[/rotor|warp/i, 'rotors'], [/caliper/i, 'calipers'], [/\babs\b/i, 'ABS'], [/master cylinder/i, 'master cylinder'], [/booster/i, 'brake booster'], [/\bpad/i, 'pads']],
+  'Suspension': [[/strut/i, 'struts'], [/\bshock/i, 'shocks'], [/control arm/i, 'control arms'], [/ball joint/i, 'ball joints'], [/bushing/i, 'bushings'], [/sway bar/i, 'sway bar'], [/spring/i, 'springs']],
+  'Steering': [[/rack|pinion/i, 'steering rack'], [/power steering pump|ps pump/i, 'PS pump'], [/tie rod/i, 'tie rods'], [/electric (power )?steering|\beps\b/i, 'electric steering'], [/wander|loose|play|clunk/i, 'loose/clunk']],
+  'Fuel system': [[/fuel pump/i, 'fuel pump'], [/injector/i, 'injectors'], [/sending unit|fuel gauge|level sensor/i, 'fuel sending unit'], [/fuel line|fuel leak/i, 'fuel leak'], [/fuel filter/i, 'fuel filter']],
+  'Battery drain': [[/parasitic/i, 'parasitic draw'], [/alternator/i, 'alternator'], [/module|\bbcm\b/i, 'module staying awake'], [/\bbattery\b/i, 'weak battery']],
+  'A/C': [[/compressor/i, 'compressor'], [/evaporator/i, 'evaporator'], [/condenser/i, 'condenser'], [/blend door/i, 'blend door'], [/refrigerant|recharge|leak/i, 'refrigerant leak']],
+  'Emissions / CEL': [[/\begr\b/i, 'EGR valve'], [/purge|evap/i, 'EVAP/purge'], [/catalytic|\bcat\b/i, 'catalytic converter'], [/o2 sensor|oxygen sensor/i, 'O2 sensor'], [/\bdpf\b|regen|\bdef\b/i, 'DPF/DEF']],
+  'Wheel bearing': [[/front/i, 'front bearing'], [/rear/i, 'rear bearing'], [/\bhub\b/i, 'hub assembly'], [/hum|growl|roar|noise/i, 'humming noise']],
+  'Infotainment / camera': [[/back ?up camera|rear camera/i, 'backup camera'], [/screen|display|touchscreen/i, 'screen'], [/bluetooth|pairing/i, 'bluetooth'], [/freeze|reboot|software|update|glitch/i, 'software/freezing'], [/carplay|android auto/i, 'CarPlay/Android Auto']],
+  'Doors / windows': [[/window regulator|window motor/i, 'window regulator'], [/door latch/i, 'door latch'], [/door handle/i, 'door handle'], [/liftgate|tailgate/i, 'liftgate']],
+  'Paint / rust': [[/clear ?coat|peel/i, 'clearcoat peeling'], [/rust|corrosion/i, 'rust'], [/bubbl/i, 'paint bubbling']],
+  'Vibration / wobble': [[/death wobble/i, 'death wobble'], [/balance|tire/i, 'tire/balance'], [/drive ?shaft|u-?joint/i, 'driveshaft/U-joint'], [/motor mount|engine mount/i, 'motor mounts']],
+};
 function knownIssuesFromComplaints(results) {
   const counts = {}, causes = {};
   (results || []).forEach(x => {
     const s = String(x.summary || '');
     if (!s) return;
-    const hit = new Set();
-    for (const [re, label] of ISSUE_PATTERNS) { if (re.test(s)) hit.add(label); }
-    if (!hit.size) return;
-    const cterms = [];
-    for (const [re, term] of CAUSE_TERMS) { if (re.test(s)) cterms.push(term); }
-    hit.forEach(l => {
+    const hits = [];
+    for (const [re, label] of ISSUE_PATTERNS) { if (re.test(s)) hits.push(label); }
+    if (!hits.length) return;
+    hits.forEach(l => {
       counts[l] = (counts[l] || 0) + 1;
+      const subs = SUBCAUSES[l];
+      if (!subs) return;
       if (!causes[l]) causes[l] = {};
-      cterms.forEach(t => { causes[l][t] = (causes[l][t] || 0) + 1; });
+      for (const [re, term] of subs) { if (re.test(s)) causes[l][term] = (causes[l][term] || 0) + 1; }   // only THIS issue's causes
     });
   });
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => {
-    const self = name.toLowerCase().split(/[^a-z]+/)[0];     // drop causes that just restate the issue
-    const cz = Object.entries(causes[name] || {})
-      .filter(([term]) => !term.toLowerCase().includes(self))
-      .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([term, c]) => ({ term, c }));
+    const cz = Object.entries(causes[name] || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([term, c]) => ({ term, c }));
     return { name, n, causes: cz };
   });
 }
 
 async function recallsAndComplaints(make, model, year) {
   if (!make || !model || !year) return { recallCount: 0, recallSystems: [], complaintCount: 0, topIssues: [] };
-  const ck = 'nhtsa_rc4_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
+  const ck = 'nhtsa_rc5_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
   const c = cacheGet(ck, 7);               // refresh weekly
   if (c) return c;
   const base = '?make=' + encodeURIComponent(make) + '&model=' + encodeURIComponent(model) + '&modelYear=' + encodeURIComponent(year);
@@ -422,5 +417,5 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 1500);
-log('v0.8 loaded');
+log('v0.9 loaded');
 })();
