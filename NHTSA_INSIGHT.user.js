@@ -1,14 +1,15 @@
 // ==UserScript==
 // @name         RV NHTSA Vehicle Insight
 // @namespace    reconclipboard
-// @version      0.6
+// @version      0.7
 // @author       Gabe
-// @description  On the ReconVision dashboard, adds a one-line cliff-notes bar to each vehicle row: recall flag (red/amber/green), the specific failures owners actually report (transmission, head gasket, oil consumption, etc. — mined from NHTSA complaint text, not the vague category), and trim+engine from the VIN. Click for a card with each known issue + its report count, plus links to NHTSA, CarComplaints and RepairPal. All free, no login. Standalone test build.
+// @description  On the ReconVision dashboard, adds a one-line cliff-notes bar to each vehicle row: a 1–10 "worth-it" score (from CARFAX quick-taps + NHTSA mechanical data), recall flag, the specific failures owners actually report (mined from NHTSA complaint text), and trim+engine from the VIN. Click the bar: copy VIN + open CARFAX, tap in maintenance/accidents/title to grade the car, and see known issues + links to NHTSA, CarComplaints and RepairPal. Scores are remembered per VIN. All free, no login beyond your own CARFAX. Standalone test build.
 // @match        https://app.reconvision.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addStyle
+// @grant        GM_registerMenuCommand
 // @connect      vpic.nhtsa.dot.gov
 // @connect      api.nhtsa.gov
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/NHTSA_INSIGHT.user.js
@@ -137,21 +138,62 @@ const ISSUE_PATTERNS = [
   [/lifter|afm|dod|cylinder deactivat/i, 'Lifters / AFM'],
   [/death wobble|shake at|vibrat/i, 'Vibration / wobble'],
 ];
+// Specific parts/root causes to look for INSIDE the complaints of a given issue,
+// so hovering "Stalling / power loss" can say "often: fuel pump, throttle body".
+const CAUSE_TERMS = [
+  [/fuel pump/i, 'fuel pump'],
+  [/throttle body|throttle position|electronic throttle/i, 'throttle body'],
+  [/torque converter/i, 'torque converter'],
+  [/valve body|shift solenoid|transmission/i, 'transmission'],
+  [/turbo|wastegate/i, 'turbo'],
+  [/\b(pcm|ecm|ecu|bcm)\b|computer module|control module/i, 'PCM/computer'],
+  [/wiring|harness|electrical short|bad ground|\bshort circuit\b/i, 'wiring/electrical'],
+  [/\begr\b/i, 'EGR valve'],
+  [/purge valve|evap/i, 'EVAP/purge'],
+  [/cam(shaft)? sensor|crank(shaft)? sensor|position sensor/i, 'cam/crank sensor'],
+  [/timing chain|timing belt|cam phaser|chain tensioner/i, 'timing chain'],
+  [/alternator/i, 'alternator'],
+  [/\bbattery\b/i, 'battery'],
+  [/spark ?plug|ignition coil|coil pack|misfire/i, 'plugs/coils'],
+  [/head gasket/i, 'head gasket'],
+  [/oil pump|oil pressure/i, 'oil pump/pressure'],
+  [/catalytic|o2 sensor|oxygen sensor/i, 'cat/O2 sensor'],
+  [/fuel injector|injector/i, 'injectors'],
+  [/mass air|\bmaf\b/i, 'MAF sensor'],
+  [/water pump/i, 'water pump'],
+  [/thermostat|radiator|overheat/i, 'cooling'],
+  [/lifter|\bafm\b|cylinder deactivat/i, 'lifters/AFM'],
+  [/vacuum leak/i, 'vacuum leak'],
+  [/piston|\brings?\b|rod bearing|rod knock|spun bearing|internal/i, 'internal engine'],
+];
 function knownIssuesFromComplaints(results) {
-  const counts = {};
+  const counts = {}, causes = {};
   (results || []).forEach(x => {
     const s = String(x.summary || '');
     if (!s) return;
     const hit = new Set();
     for (const [re, label] of ISSUE_PATTERNS) { if (re.test(s)) hit.add(label); }
-    hit.forEach(l => counts[l] = (counts[l] || 0) + 1);
+    if (!hit.size) return;
+    const cterms = [];
+    for (const [re, term] of CAUSE_TERMS) { if (re.test(s)) cterms.push(term); }
+    hit.forEach(l => {
+      counts[l] = (counts[l] || 0) + 1;
+      if (!causes[l]) causes[l] = {};
+      cterms.forEach(t => { causes[l][t] = (causes[l][t] || 0) + 1; });
+    });
   });
-  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n }));
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => {
+    const self = name.toLowerCase().split(/[^a-z]+/)[0];     // drop causes that just restate the issue
+    const cz = Object.entries(causes[name] || {})
+      .filter(([term]) => !term.toLowerCase().includes(self))
+      .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([term, c]) => ({ term, c }));
+    return { name, n, causes: cz };
+  });
 }
 
 async function recallsAndComplaints(make, model, year) {
   if (!make || !model || !year) return { recallCount: 0, recallSystems: [], complaintCount: 0, topIssues: [] };
-  const ck = 'nhtsa_rc3_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
+  const ck = 'nhtsa_rc4_' + year + '_' + make.toUpperCase() + '_' + model.toUpperCase();
   const c = cacheGet(ck, 7);               // refresh weekly
   if (c) return c;
   const base = '?make=' + encodeURIComponent(make) + '&model=' + encodeURIComponent(model) + '&modelYear=' + encodeURIComponent(year);
@@ -215,6 +257,48 @@ function buildStrip(link) {
   return host;
 }
 
+// ====================================================================
+// CARFAX "worth-it" grade (1-10). CARFAX can't be auto-read, so the tech
+// opens the report and taps in 3 facts; we blend in NHTSA mech data.
+// ====================================================================
+const CF_URL_KEY = 'cf_portal_url';
+const CF_URL_DEFAULT = 'https://www.carfaxonline.com/';
+function cfUrl() { try { return GM_getValue(CF_URL_KEY, CF_URL_DEFAULT) || CF_URL_DEFAULT; } catch (e) { return CF_URL_DEFAULT; } }
+function gradeKey(vin) { return 'cf_grade_' + vin; }
+function getGrade(vin) { return vin ? cacheGet(gradeKey(vin), 0) : null; }   // {maint,acc,title}
+function setGrade(vin, g) { if (vin) cacheSet(gradeKey(vin), g); }
+function copyVin(v) {
+  try { navigator.clipboard.writeText(v); return; } catch (e) {}
+  try { const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); } catch (e) {}
+}
+// the expensive failures -- a model full of these drags the score down a touch
+const SEVERE = new Set(['Transmission', 'Head gasket', 'Oil consumption / leak', 'Timing chain / phasers', 'Lifters / AFM', 'Stalling / power loss', 'Cooling / overheating', 'Turbocharger']);
+function mechPenalty(rc) {
+  const top = (rc && rc.knownIssues ? rc.knownIssues : []).filter(i => meaningful(i.name)).slice(0, 3);
+  let c = 0; top.forEach(i => { if (SEVERE.has(i.name)) c++; });
+  return c >= 2 ? -2 : (c === 1 ? -1 : 0);
+}
+function scoreCar(g, rc) {
+  let s = 5;
+  s += (g.maint === 'lots' ? 3 : (g.maint === 'some' ? 1 : 0));
+  s += (g.acc === 0 ? 2 : (g.acc === 1 ? -2 : -5));
+  s += (g.title === 'branded' ? 0 : 1);
+  s += mechPenalty(rc);
+  if (g.title === 'branded') s = Math.min(s, 2);            // bad title caps it hard
+  return Math.max(1, Math.min(10, s));
+}
+function scoreColor(n) {
+  const h = Math.round((n - 1) / 9 * 120);                  // 1=red(0) .. 10=green(120)
+  return { bg: 'hsl(' + h + ',70%,20%)', br: 'hsl(' + h + ',75%,45%)', fg: 'hsl(' + h + ',85%,78%)' };
+}
+function gradeComplete(g) { return !!(g && g.maint && g.acc != null && g.title); }
+function reasonsText(g) {
+  const m = g.maint === 'lots' ? 'lots of service' : (g.maint === 'some' ? 'some service' : 'no service');
+  const a = g.acc === 0 ? 'no accidents' : (g.acc === 1 ? '1 accident' : '2+ accidents');
+  const t = g.title === 'branded' ? 'branded title' : 'clean title';
+  return m + ' · ' + a + ' · ' + t;
+}
+
 // ---- CLIFF NOTES: one scannable line, color-coded, click for the card ----
 function fillStrip(host, dec, rc, vin) {
   host.className = 'nhtsa-strip';
@@ -224,22 +308,28 @@ function fillStrip(host, dec, rc, vin) {
   const known = (rc.knownIssues || []).filter(i => meaningful(i.name));
   const look = (known.length ? known : (rc.topIssues || []).filter(i => meaningful(i.name))).map(i => i.name);
   host.classList.add(recall ? 'nhtsa-flag' : (look.length ? 'nhtsa-watch' : 'nhtsa-clear'));
+  const spec = [dec.trim, engineStr(dec)].filter(Boolean).join(' ');
 
-  // --- the one-line bar ---
+  // live grade state (seeded from saved grade)
+  let pending = Object.assign({ maint: null, acc: null, title: null }, (vin ? getGrade(vin) : null) || {});
+
+  // --- the one-line bar (rebuilt by paint so the score chip stays live) ---
   const bar = document.createElement('div');
   bar.className = 'nhtsa-bar';
-  const spec = [dec.trim, engineStr(dec)].filter(Boolean).join(' ');
-  const seg = [];
-  seg.push('<b class="nhtsa-stat">' + (recall ? '🔴 ' + rc.recallCount + ' recall' + (recall && rc.recallCount === 1 ? '' : 's') : '🟢 no recalls') + '</b>');
-  if (look.length) seg.push('<span class="nhtsa-look">⚡ ' + look.slice(0, 2).map(esc).join(', ') + '</span>');
-  if (spec) seg.push('<span class="nhtsa-spec2">' + esc(spec) + '</span>');
-  bar.innerHTML = seg.join('<span class="nhtsa-sep">·</span>');
   host.appendChild(bar);
 
   // --- the card (collapsed) ---
   const card = document.createElement('div');
   card.className = 'nhtsa-card';
   card.style.display = 'none';
+  card.addEventListener('click', e => e.stopPropagation());   // don't let the row navigate
+
+  // grade section (rebuilt live) sits at the top of the card
+  const gradeSlot = document.createElement('div');
+  gradeSlot.className = 'nhtsa-sec nhtsa-grade';
+  card.appendChild(gradeSlot);
+
+  // static sections below
   let html = '';
   if (recall) {
     const sys = (rc.recallSystems || []).filter(meaningful).slice(0, 8);
@@ -250,7 +340,13 @@ function fillStrip(host, dec, rc, vin) {
     const w = known.slice(0, 8);
     html += '<div class="nhtsa-sec"><div class="nhtsa-k">🔧 Known issues — owner reports'
          +  (rc.complaintCount ? ' <span class="nhtsa-mut">· ' + rc.complaintCount + ' total</span>' : '') + '</div>'
-         +  '<div class="nhtsa-tags">' + w.map(i => '<span class="nhtsa-tag">' + esc(i.name) + ' <b class="nhtsa-n">' + i.n + '</b></span>').join('') + '</div></div>';
+         +  '<div class="nhtsa-tags">' + w.map(i => {
+              const cz = i.causes || [];
+              const tip = cz.length ? 'Most-mentioned causes: ' + cz.map(c => c.term + ' (' + c.c + ')').join(', ')
+                                    : i.n + ' owner reports — open the links below for specifics';
+              return '<span class="nhtsa-tag" title="' + escAttr(tip) + '">' + esc(i.name) + ' <b class="nhtsa-n">' + i.n + '</b></span>';
+            }).join('') + '</div>'
+         +  '<div class="nhtsa-hoverhint">hover a tag for its common causes</div></div>';
   } else if (look.length) {
     const w = look.slice(0, 6);
     html += '<div class="nhtsa-sec"><div class="nhtsa-k">🔍 Owners most report'
@@ -271,10 +367,63 @@ function fillStrip(host, dec, rc, vin) {
   }
   if (links.length) html += '<div class="nhtsa-links">' + links.join('') + '</div>';
   html += '<div class="nhtsa-src">Model-level direction to check — not a report on this specific car.</div>';
-  card.innerHTML = html;
+  const staticWrap = document.createElement('div');
+  staticWrap.innerHTML = html;
+  card.appendChild(staticWrap);
   host.appendChild(card);
 
-  bar.title = 'Click for recall + complaint detail';
+  // ----- live repaint of the bar + grade section -----
+  function tapRow(label, grp, opts) {
+    const cur = pending[grp];
+    const btns = opts.map(([v, lab]) => {
+      const on = (grp === 'acc') ? String(cur) === v : cur === v;
+      return '<button type="button" data-v="' + v + '" class="' + (on ? 'on' : '') + '">' + lab + '</button>';
+    }).join('');
+    return '<div class="nhtsa-tap" data-grp="' + grp + '"><span class="nhtsa-tap-l">' + label + '</span>' + btns + '</div>';
+  }
+  function renderGrade() {
+    let h = '<div class="nhtsa-k">🚗 Worth-it grade</div>';
+    if (!vin) { gradeSlot.innerHTML = h + '<span class="nhtsa-mut">No VIN on this row.</span>'; return; }
+    if (gradeComplete(pending)) {
+      const sc = scoreCar(pending, rc), c = scoreColor(sc);
+      h += '<div class="nhtsa-grade-sum"><span class="nhtsa-grade-big" style="background:' + c.bg + ';border-color:' + c.br + ';color:' + c.fg + '">' + sc + '</span>'
+        +  '<span class="nhtsa-grade-txt">' + esc(reasonsText(pending)) + (mechPenalty(rc) < 0 ? ' · known mech issues' : '') + '</span></div>';
+    }
+    h += '<button type="button" class="nhtsa-cf-open">📋 Copy VIN + open CARFAX ↗</button>';
+    h += tapRow('Maintenance', 'maint', [['none', 'None'], ['some', 'Some'], ['lots', 'Lots']]);
+    h += tapRow('Accidents', 'acc', [['0', '0'], ['1', '1'], ['2', '2+']]);
+    h += tapRow('Title', 'title', [['clean', 'Clean'], ['branded', 'Branded']]);
+    gradeSlot.innerHTML = h;
+    const open = gradeSlot.querySelector('.nhtsa-cf-open');
+    if (open) open.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); copyVin(vin); window.open(cfUrl(), '_blank'); });
+    gradeSlot.querySelectorAll('.nhtsa-tap button').forEach(b => {
+      b.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const grp = b.parentElement.dataset.grp, v = b.dataset.v;
+        pending[grp] = (grp === 'acc') ? parseInt(v, 10) : v;
+        if (gradeComplete(pending)) setGrade(vin, { maint: pending.maint, acc: pending.acc, title: pending.title });
+        paint();
+      });
+    });
+  }
+  function paint() {
+    let barHtml = '';
+    if (gradeComplete(pending)) {
+      const sc = scoreCar(pending, rc), c = scoreColor(sc);
+      barHtml += '<b class="nhtsa-score" style="background:' + c.bg + ';border-color:' + c.br + ';color:' + c.fg + '">' + sc + '<span>/10</span></b>';
+    }
+    const parts = [];
+    parts.push('<b class="nhtsa-stat">' + (recall ? '🔴 ' + rc.recallCount + ' recall' + (rc.recallCount === 1 ? '' : 's') : '🟢 no recalls') + '</b>');
+    if (look.length) parts.push('<span class="nhtsa-look">⚡ ' + look.slice(0, 2).map(esc).join(', ') + '</span>');
+    if (spec) parts.push('<span class="nhtsa-spec2">' + esc(spec) + '</span>');
+    barHtml += parts.join('<span class="nhtsa-sep">·</span>');
+    if (vin && !gradeComplete(pending)) barHtml += '<span class="nhtsa-sep">·</span><span class="nhtsa-gradehint">grade ▾</span>';
+    bar.innerHTML = barHtml;
+    renderGrade();
+  }
+  paint();
+
+  bar.title = 'Click to grade + see recall/complaint detail';
   bar.addEventListener('click', e => {
     e.preventDefault(); e.stopPropagation();
     const open = card.style.display === 'none';
@@ -287,6 +436,7 @@ function fillStrip(host, dec, rc, vin) {
 const JUNK_SYS = new Set(['UNKNOWN OR OTHER', 'UNKNOWN', 'OTHER', 'NO SUMMARY PROVIDED', '']);
 function meaningful(name) { return !JUNK_SYS.has(String(name || '').toUpperCase().trim()); }
 function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+function escAttr(s) { return esc(s).replace(/"/g, '&quot;'); }
 function titleCase(s) {
   return String(s).toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase());
 }
@@ -366,9 +516,41 @@ GM_addStyle(`
   .nhtsa-link-alt{background:#1c2a12;color:#d9f99d !important;border-color:#65a30d;}
   .nhtsa-link-alt:hover{background:#365314;color:#ecfccb !important;}
   .nhtsa-src{margin-top:9px;color:#64748b;font-size:10px;font-style:italic;}
+  .nhtsa-tag[title]{cursor:help;}
+  .nhtsa-tag[title]:hover{border-color:#94a3b8;}
+  .nhtsa-hoverhint{margin-top:5px;color:#64748b;font-size:9px;font-style:italic;}
+  /* 1-10 worth-it score chip in the bar */
+  .nhtsa-score{display:inline-flex;align-items:baseline;padding:0 7px;border-radius:7px;border:1px solid;
+    font-weight:900;font-size:14px;line-height:1.5;}
+  .nhtsa-score span{font-size:9px;font-weight:700;opacity:.7;margin-left:1px;}
+  .nhtsa-gradehint{color:#64748b;font-style:italic;}
+  /* grade section */
+  .nhtsa-grade{border-bottom:1px dashed #334155;padding-bottom:10px;}
+  .nhtsa-grade-sum{display:flex;align-items:center;gap:9px;margin:2px 0 9px;}
+  .nhtsa-grade-big{font-size:22px;font-weight:900;padding:2px 11px;border-radius:9px;border:1px solid;}
+  .nhtsa-grade-txt{font-size:11px;color:#cbd5e1;line-height:1.3;}
+  .nhtsa-cf-open{display:block;width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px;
+    background:#4c1d95;color:#ddd6fe;border:1px solid #7c3aed;border-radius:6px;
+    font-weight:800;font-size:11px;cursor:pointer;font-family:inherit;}
+  .nhtsa-cf-open:hover{background:#5b21b6;}
+  .nhtsa-tap{display:flex;align-items:center;gap:5px;margin:5px 0;}
+  .nhtsa-tap-l{width:82px;flex:none;color:#94a3b8;font-size:11px;font-weight:700;}
+  .nhtsa-tap button{flex:1;padding:4px 6px;background:#1e293b;color:#cbd5e1;border:1px solid #475569;
+    border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;}
+  .nhtsa-tap button:hover{background:#334155;}
+  .nhtsa-tap button.on{background:#2563eb;color:#fff;border-color:#60a5fa;}
 `);
+
+// let the filter room point the CARFAX button at whatever site they log into
+try {
+  GM_registerMenuCommand('Set CARFAX site URL', () => {
+    const cur = cfUrl();
+    const v = prompt('When you click a car’s CARFAX button, open this site:', cur);
+    if (v && v.trim()) { try { GM_setValue(CF_URL_KEY, v.trim()); } catch (e) {} }
+  });
+} catch (e) {}
 
 scan();
 setInterval(scan, 1500);
-log('v0.6 loaded');
+log('v0.7 loaded');
 })();
