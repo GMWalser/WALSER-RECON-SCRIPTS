@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1742
+// @version      2026.1214.1754
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14458,8 +14458,8 @@ log('v1.7 loaded');
 
 });
 
-// ===== Stock + VIN Quick Copy v1.9  (STOCK_VIN_COPY.js) =====
-WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '1.9', ['https://app.reconvision.com/departments/*'], 'document-idle',
+// ===== Stock + VIN Quick Copy v2.0  (STOCK_VIN_COPY.js) =====
+WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '2.0', ['https://app.reconvision.com/departments/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14589,8 +14589,15 @@ function process(link) {
   if (inv && inv.parentElement !== desk) desk.appendChild(inv);
   if (roWrap && !roWrap.querySelector('.info-bar__item--repair-order-number, .info-bar__item--inv')) roWrap.style.display = 'none';
 
-  // final left-to-right order (appendChild moves the real node to the end)
-  [photo, ro, stock, veh, inv, insp, cycle, disp, tag].forEach(el => { if (el) desk.appendChild(el); });
+  // a zero-height full-width spacer forces a flex line break, so the row
+  // becomes two tidy grouped lines instead of one long line.
+  let brk = desk.querySelector('.wr-sv-break');
+  if (!brk) { brk = document.createElement('div'); brk.className = 'wr-sv-break'; }
+
+  // two grouped lines:
+  //   line 1 (identity): photo, DMS RO#, stock, recall/VIN/vehicle/miles, Inv#
+  //   line 2 (workflow): inspection+date, cycle time, dispatch/buttons/tech, tag
+  [photo, ro, stock, veh, inv, brk, insp, cycle, disp, tag].forEach(el => { if (el) desk.appendChild(el); });
 
   desk.classList.add('wr-ordered');
   desk.dataset.wrordered = '1';
@@ -14601,21 +14608,22 @@ function scan() {
 }
 
 GM_addStyle(`
-  /* one tight left-packed flow row. content needs ~1790px but the app caps the
-     row at ~1437px, so scale the whole row down with zoom to fit one line.
-     zoom shrinks text + photo + buttons + gaps together and keeps clicks correct. */
+  /* two tidy grouped lines at full size (no zoom). a full-width zero-height
+     spacer (.wr-sv-break) splits identity info (line 1) from workflow (line 2). */
   .desktop.wr-ordered{display:flex !important;flex-wrap:wrap;align-items:center;justify-content:flex-start;
-    gap:3px 8px !important;padding:4px 8px !important;min-height:0 !important;zoom:0.82;}
+    gap:6px 16px !important;padding:6px 10px !important;min-height:0 !important;}
   .desktop.wr-ordered > *{flex:0 0 auto !important;width:auto !important;min-width:0 !important;
-    max-width:none !important;margin:0 !important;padding:0 !important;align-self:center;text-align:left !important;}
-  /* left-align the inner content of the flex cells (vehicle, inspection, dispatch)
-     so short lines like the VIN/vehicle/miles hug the left instead of floating centered */
+    max-width:none !important;margin:0 !important;padding:0 !important;text-align:left !important;}
+  /* left-align the inner content of the flex cells so short lines hug the left */
   .desktop.wr-ordered > *{align-items:flex-start !important;justify-items:flex-start !important;}
   .desktop.wr-ordered .info-bar__item--vehicle-info > *{text-align:left !important;align-self:flex-start !important;margin-left:0 !important;margin-right:0 !important;}
-  /* shrink the big thumbnail so the row isn't so tall */
-  .desktop.wr-ordered .info-bar__item--photo-container{max-width:88px;}
+  /* the line break */
+  .desktop.wr-ordered > .wr-sv-break{flex:0 0 100% !important;width:100% !important;height:0 !important;
+    min-height:0 !important;margin:0 !important;padding:0 !important;}
+  /* keep the thumbnail a sensible size */
+  .desktop.wr-ordered .info-bar__item--photo-container{max-width:96px;}
   .desktop.wr-ordered .info-bar__item--photo-container img,
-  .desktop.wr-ordered .info-bar__item--photo-container picture{max-height:60px !important;width:auto !important;height:auto !important;}
+  .desktop.wr-ordered .info-bar__item--photo-container picture{max-height:64px !important;width:auto !important;height:auto !important;}
 
   /* stock chip */
   .info-bar__item--stock.wr-sv{display:flex !important;flex-direction:column;align-items:flex-start;gap:3px;
@@ -14640,7 +14648,7 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 2500);
-log('v1.9 loaded');
+log('v2.0 loaded');
 })();
 
 });
