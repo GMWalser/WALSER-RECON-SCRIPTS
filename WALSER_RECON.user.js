@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1813
+// @version      2026.1214.1832
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -55,6 +55,33 @@
 // started, switched on/off, or imported.
 (function () {
 'use strict';
+
+// =====================================================================
+//  KILL SWITCH  (author only) -- PERMANENT, ONE WAY, NO UNDO
+//  If ReconVision / Tekion change enough that these scripts misbehave,
+//  shut EVERY Walser script off for EVERYONE from this one line:
+//     1. set  KILL_ALL = true  (below)
+//     2. commit + push  -- or just edit this line on GitHub; the Action
+//        rebuilds WALSER_RECON.user.js for you
+//     3. within a day every browser auto-updates, sees the kill, and
+//        writes a permanent "dead" mark into its own Tampermonkey storage
+//  Once a browser has seen the kill it stays dead FOR GOOD: flipping this
+//  back to false, or removing it entirely in a later version, will NOT
+//  bring it back. (The only way back is to manually delete the stored
+//  '__killed_for_good' value in that browser's Tampermonkey.)
+// =====================================================================
+const KILL_ALL = false;
+const DEAD_KEY = '__killed_for_good';
+if (KILL_ALL) { try { GM_setValue(DEAD_KEY, true); } catch (e) {} }   // burn it in, permanently
+let _dead = false;
+try { _dead = KILL_ALL || GM_getValue(DEAD_KEY, false); } catch (e) { _dead = KILL_ALL; }
+if (_dead) {
+  try {
+    console.log('[Walser Recon] KILL SWITCH -- all Walser scripts are permanently disabled.');
+    if (window.top === window) GM_registerMenuCommand('⛔ Walser scripts are OFF (permanently disabled)', function () {});
+  } catch (e) {}
+  return;                       // load nothing: no scripts, no menus, no timers -- ever again
+}
 
 const LOG = '[Walser Recon]';
 const _get = GM_getValue, _set = GM_setValue, _del = GM_deleteValue, _list = GM_listValues,
