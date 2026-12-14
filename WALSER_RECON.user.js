@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1754
+// @version      2026.1214.1804
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14458,8 +14458,8 @@ log('v1.7 loaded');
 
 });
 
-// ===== Stock + VIN Quick Copy v2.0  (STOCK_VIN_COPY.js) =====
-WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '2.0', ['https://app.reconvision.com/departments/*'], 'document-idle',
+// ===== Stock + VIN Quick Copy v2.1  (STOCK_VIN_COPY.js) =====
+WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '2.1', ['https://app.reconvision.com/departments/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14610,7 +14610,8 @@ function scan() {
 GM_addStyle(`
   /* two tidy grouped lines at full size (no zoom). a full-width zero-height
      spacer (.wr-sv-break) splits identity info (line 1) from workflow (line 2). */
-  .desktop.wr-ordered{display:flex !important;flex-wrap:wrap;align-items:center;justify-content:flex-start;
+  .desktop.wr-ordered{display:flex !important;flex-wrap:wrap !important;align-items:center !important;
+    justify-content:flex-start !important;align-content:flex-start !important;
     gap:6px 16px !important;padding:6px 10px !important;min-height:0 !important;}
   .desktop.wr-ordered > *{flex:0 0 auto !important;width:auto !important;min-width:0 !important;
     max-width:none !important;margin:0 !important;padding:0 !important;text-align:left !important;}
@@ -14648,7 +14649,7 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 2500);
-log('v2.0 loaded');
+log('v2.1 loaded');
 })();
 
 });

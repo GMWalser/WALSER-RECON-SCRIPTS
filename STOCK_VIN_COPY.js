@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Stock + VIN Quick Copy
 // @namespace    reconclipboard
-// @version      2.0
+// @version      2.1
 // @author       Gabe
 // @description  Re-orders each dashboard row into a quick-to-read sequence (photo, DMS RO#, Stock#, VIN, vehicle, mileage, Inv#, inspection+date, cycle time, dispatch/buttons, tag last) by MOVING the real elements so the order is guaranteed. Hides the estimate time, makes Stock# a one-click copy chip, and makes the VIN click-to-copy.
 // @match        https://app.reconvision.com/departments/*
@@ -157,7 +157,8 @@ function scan() {
 GM_addStyle(`
   /* two tidy grouped lines at full size (no zoom). a full-width zero-height
      spacer (.wr-sv-break) splits identity info (line 1) from workflow (line 2). */
-  .desktop.wr-ordered{display:flex !important;flex-wrap:wrap;align-items:center;justify-content:flex-start;
+  .desktop.wr-ordered{display:flex !important;flex-wrap:wrap !important;align-items:center !important;
+    justify-content:flex-start !important;align-content:flex-start !important;
     gap:6px 16px !important;padding:6px 10px !important;min-height:0 !important;}
   .desktop.wr-ordered > *{flex:0 0 auto !important;width:auto !important;min-width:0 !important;
     max-width:none !important;margin:0 !important;padding:0 !important;text-align:left !important;}
@@ -195,5 +196,5 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 2500);
-log('v2.0 loaded');
+log('v2.1 loaded');
 })();
