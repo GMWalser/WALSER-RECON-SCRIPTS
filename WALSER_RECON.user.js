@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1719
+// @version      2026.1214.1737
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14458,8 +14458,8 @@ log('v1.7 loaded');
 
 });
 
-// ===== Stock + VIN Quick Copy v1.7  (STOCK_VIN_COPY.js) =====
-WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '1.7', ['https://app.reconvision.com/departments/*'], 'document-idle',
+// ===== Stock + VIN Quick Copy v1.8  (STOCK_VIN_COPY.js) =====
+WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '1.8', ['https://app.reconvision.com/departments/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14601,15 +14601,17 @@ function scan() {
 }
 
 GM_addStyle(`
-  /* one tight left-packed flow row (kills RV's big fixed column widths + spread) */
+  /* one tight left-packed flow row. content needs ~1790px but the app caps the
+     row at ~1437px, so scale the whole row down with zoom to fit one line.
+     zoom shrinks text + photo + buttons + gaps together and keeps clicks correct. */
   .desktop.wr-ordered{display:flex !important;flex-wrap:wrap;align-items:center;justify-content:flex-start;
-    gap:6px 16px !important;padding:6px 10px !important;min-height:0 !important;}
+    gap:4px 14px !important;padding:4px 8px !important;min-height:0 !important;zoom:0.82;}
   .desktop.wr-ordered > *{flex:0 0 auto !important;width:auto !important;min-width:0 !important;
-    max-width:none !important;margin:0 !important;padding:0 !important;align-self:center;}
+    max-width:none !important;margin:0 !important;padding:0 !important;align-self:center;text-align:left !important;}
   /* shrink the big thumbnail so the row isn't so tall */
-  .desktop.wr-ordered .info-bar__item--photo-container{max-width:110px;}
+  .desktop.wr-ordered .info-bar__item--photo-container{max-width:88px;}
   .desktop.wr-ordered .info-bar__item--photo-container img,
-  .desktop.wr-ordered .info-bar__item--photo-container picture{max-height:70px !important;width:auto !important;height:auto !important;}
+  .desktop.wr-ordered .info-bar__item--photo-container picture{max-height:60px !important;width:auto !important;height:auto !important;}
 
   /* stock chip */
   .info-bar__item--stock.wr-sv{display:flex !important;flex-direction:column;align-items:flex-start;gap:3px;
@@ -14634,7 +14636,7 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 2500);
-log('v1.7 loaded');
+log('v1.8 loaded');
 })();
 
 });
