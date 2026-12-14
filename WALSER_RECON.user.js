@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1214.1640
+// @version      2026.1214.1644
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -14458,8 +14458,8 @@ log('v1.7 loaded');
 
 });
 
-// ===== Stock + VIN Quick Copy v1.3  (STOCK_VIN_COPY.js) =====
-WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '1.3', ['https://app.reconvision.com/departments/*'], 'document-idle',
+// ===== Stock + VIN Quick Copy v1.4  (STOCK_VIN_COPY.js) =====
+WR.add('stock_vin_copy', 'Stock + VIN Quick Copy', '1.4', ['https://app.reconvision.com/departments/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -14469,7 +14469,6 @@ const LOG = '[Stock+VIN]';
 function log(...a) { console.log(LOG, ...a); }
 
 const VIN_RE = /[A-HJ-NPR-Z0-9]{17}/;      // VINs exclude I, O, Q
-const MARK = 'data-stockvin';
 
 function escHtml(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
 
@@ -14487,12 +14486,12 @@ function getVin(link) {
     const m = s.match(VIN_RE);
     if (m) return m[0];
   }
-  const all = (link.innerText || '').toUpperCase().replace(/\s+/g, '');   // fallback: whole row
+  const all = (link.innerText || '').toUpperCase().replace(/\s+/g, '');
   const m2 = all.match(VIN_RE);
   return m2 ? m2[0] : '';
 }
 
-// copy + flash a ✓ on the chip
+// ---- copy + flash ----
 function copyText(text, chip, ico) {
   const done = () => {
     const prev = ico.textContent;
@@ -14503,8 +14502,7 @@ function copyText(text, chip, ico) {
   const fb = () => { try { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); } catch (e) {} };
   try { navigator.clipboard.writeText(text).then(done, fb); } catch (e) { fb(); }
 }
-
-function chipButton(cls, label, value, title) {
+function chipButton(cls, value, title) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = cls;
@@ -14512,69 +14510,116 @@ function chipButton(cls, label, value, title) {
   const ico = document.createElement('span');
   ico.className = 'wr-sv-ico';
   ico.textContent = '📋';
-  btn.innerHTML = (label ? '<span class="wr-sv-vlbl">' + label + '</span>' : '')
-                + '<span class="wr-sv-val">' + escHtml(value) + '</span>';
+  btn.innerHTML = '<span class="wr-sv-val">' + escHtml(value) + '</span>';
   btn.appendChild(ico);
   btn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); copyText(value, btn, ico); });
   return btn;
 }
 
-function process(link) {
-  if (link.hasAttribute(MARK)) return;
-  const stock = link.querySelector('.info-bar__item--stock');
-  if (!stock) return;
-  const stockNum = directText(stock);
-  if (!stockNum) return;                   // row not rendered yet -- a later scan retries
-  link.setAttribute(MARK, '1');
-
-  // --- STOCK: shrink, label, make the number a copy chip (keep other buttons) ---
+// ---- decorate pieces ----
+function decorateStock(stock) {
+  if (stock.classList.contains('wr-sv')) return;
+  const num = directText(stock);
+  if (!num) return;
   stock.classList.add('wr-sv');
-  Array.from(stock.childNodes).forEach(n => { if (n.nodeType === 3) stock.removeChild(n); });  // remove bare number text
+  Array.from(stock.childNodes).forEach(n => { if (n.nodeType === 3) stock.removeChild(n); });  // drop bare number text
   const lbl = document.createElement('span');
   lbl.className = 'wr-sv-lbl';
   lbl.textContent = 'STOCK #';
   stock.insertBefore(lbl, stock.firstChild);
-  const sbtn = chipButton('wr-sv-chip wr-sv-stock', '', stockNum, 'Click to copy stock #');
+  const sbtn = chipButton('wr-sv-chip wr-sv-stock', num, 'Click to copy stock #');
   stock.insertBefore(sbtn, lbl.nextSibling);
-
-  // --- VIN: make the VIN already in the vehicle column click-to-copy ---
+}
+function decorateVin(link) {
   const vinEl = link.querySelector('.info-bar__item--vin');
-  if (vinEl && !vinEl.classList.contains('wr-sv-vinwrap')) {
-    const vin = getVin(link);
-    if (vin) {
-      vinEl.classList.add('wr-sv-vinwrap');
-      vinEl.title = 'Click to copy VIN';
-      const ico = document.createElement('span');
-      ico.className = 'wr-sv-ico wr-sv-vinico';
-      ico.textContent = '📋';
-      vinEl.appendChild(ico);
-      vinEl.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); copyText(vin, vinEl, ico); });
-    }
+  if (!vinEl || vinEl.classList.contains('wr-sv-vinwrap')) return;
+  const vin = getVin(link);
+  if (!vin) return;
+  vinEl.classList.add('wr-sv-vinwrap');
+  vinEl.title = 'Click to copy VIN';
+  const ico = document.createElement('span');
+  ico.className = 'wr-sv-ico wr-sv-vinico';
+  ico.textContent = '📋';
+  vinEl.appendChild(ico);
+  vinEl.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); copyText(vin, vinEl, ico); });
+}
+function hideTime(insp) {
+  let tf = insp.querySelector('.time-form');
+  if (!tf) {
+    const ti = insp.querySelector('input[name^="estimate_time"], .ui-timepicker-input, .estimate-time');
+    if (ti) tf = ti.closest('.time-form') || ti.parentElement;
   }
+  if (tf) tf.style.display = 'none';
+  else log('time field not found to hide');
+}
+
+// ---- re-order one row ----
+function process(link) {
+  const desk = link.querySelector('.desktop');
+  if (!desk) return;
+  if (desk.dataset.wrordered === '1' && desk.querySelector('.wr-sv-chip')) return;   // already arranged
+
+  const q = s => desk.querySelector(s);
+  const photo = q('.info-bar__item--photo-container');
+  const ro    = q('.info-bar__item--repair-order-number');
+  const stock = q('.info-bar__item--stock');
+  const veh   = q('.info-bar__item--vehicle-info');
+  const inv   = q('.info-bar__item--inv');
+  const insp  = q('.info-bar__item--inspection-dates');
+  const cycle = q('.info-bar__item--cycle-times');
+  const disp  = q('.info-bar__item--dispatched-and-buttons');
+  const tag   = q('.info-bar__item--tag');
+  const roWrap = q('.info-bar__item--dms-ro-inv');
+
+  if (!veh && !stock) return;              // row not rendered yet -- retry next scan
+
+  // vehicle column: VIN, then vehicle, then mileage (re-append in order)
+  if (veh) {
+    const vin = veh.querySelector('.info-bar__item--vin');
+    const make = veh.querySelector('.info-bar__item--make');
+    const mile = veh.querySelector('.info-bar__item--mileage');
+    [vin, make, mile].forEach(el => { if (el) veh.appendChild(el); });
+  }
+  if (insp) hideTime(insp);
+  if (stock) decorateStock(stock);
+  decorateVin(link);
+
+  // pull RO# and Inv# out of their shared cell so they can sit apart
+  if (ro && ro.parentElement !== desk) desk.appendChild(ro);
+  if (inv && inv.parentElement !== desk) desk.appendChild(inv);
+  if (roWrap && !roWrap.querySelector('.info-bar__item--repair-order-number, .info-bar__item--inv')) roWrap.style.display = 'none';
+
+  // final left-to-right order (appendChild moves the real node to the end)
+  [photo, ro, stock, veh, inv, insp, cycle, disp, tag].forEach(el => { if (el) desk.appendChild(el); });
+
+  desk.classList.add('wr-ordered');
+  desk.dataset.wrordered = '1';
 }
 
 function scan() {
-  document.querySelectorAll('a.work-order-link').forEach(link => {
-    if (!link.hasAttribute(MARK)) process(link);
-  });
+  document.querySelectorAll('a.work-order-link').forEach(process);
 }
 
 GM_addStyle(`
-  .info-bar__item--stock.wr-sv{
-    display:flex !important;flex-direction:column;align-items:flex-start;gap:3px;
+  /* clean single flow row; wraps instead of scattering */
+  .desktop.wr-ordered{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;}
+  .desktop.wr-ordered > *{flex:0 0 auto;}
+  .desktop.wr-ordered > .info-bar__item--vehicle-info{align-self:center;}
+
+  /* stock chip */
+  .info-bar__item--stock.wr-sv{display:flex !important;flex-direction:column;align-items:flex-start;gap:3px;
     font-size:14px !important;line-height:1.2;}
   .wr-sv-lbl{font-size:9px;font-weight:800;letter-spacing:.6px;color:#94a3b8;text-transform:uppercase;}
   .wr-sv-chip{display:inline-flex;align-items:center;gap:6px;cursor:pointer;max-width:100%;
     padding:3px 8px;border-radius:7px;border:1px solid;font-family:"Segoe UI",sans-serif;}
-  .wr-sv-chip .wr-sv-val{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;
-    letter-spacing:.3px;overflow:hidden;text-overflow:ellipsis;}
-  .wr-sv-chip .wr-sv-vlbl{font-size:9px;font-weight:800;letter-spacing:.5px;opacity:.75;}
+  .wr-sv-chip .wr-sv-val{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:.3px;}
   .wr-sv-chip .wr-sv-ico{font-size:12px;flex:none;}
   .wr-sv-stock{background:#1e293b;border-color:#475569;color:#e2e8f0;}
   .wr-sv-stock .wr-sv-val{font-size:14px;}
   .wr-sv-stock:hover{background:#334155;}
   .wr-sv-chip.wr-sv-copied{background:#15803d !important;border-color:#22c55e !important;color:#dcfce7 !important;}
-  /* VIN already in the vehicle column -- just make it clickable */
+
+  /* VIN already in the vehicle column -- make it clickable */
   .wr-sv-vinwrap{cursor:pointer;border-radius:6px;padding:1px 5px;margin:-1px -5px;
     transition:background .1s;display:inline-flex;align-items:center;gap:5px;}
   .wr-sv-vinwrap:hover{background:rgba(20,184,166,.18);outline:1px solid rgba(20,184,166,.5);}
@@ -14584,7 +14629,7 @@ GM_addStyle(`
 
 scan();
 setInterval(scan, 2500);
-log('v1.3 loaded');
+log('v1.4 loaded');
 })();
 
 });
