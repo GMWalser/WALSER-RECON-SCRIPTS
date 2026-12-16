@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1216.1321
+// @version      2026.1216.1329
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -9827,8 +9827,8 @@ waitForReady(init);
 
 });
 
-// ===== Picked Up Filter Order v1.9  (PICKED_UP_FILTER_ORDER.js) =====
-WR.add('picked_up_filter', 'Picked Up Filter Order', '1.9', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.reconvision.com/departments/3136*', 'https://app.reconvision.com/departments/23406*', 'https://app.reconvision.com/departments/3160*', 'https://app.reconvision.com/departments/3881*', 'https://app.reconvision.com/departments/3131*', 'https://app.reconvision.com/departments/3985*', 'https://app.reconvision.com/work_orders/*/edit*'], 'document-idle',
+// ===== Picked Up Filter Order v2.0  (PICKED_UP_FILTER_ORDER.js) =====
+WR.add('picked_up_filter', 'Picked Up Filter Order', '2.0', ['https://app.reconvision.com/departments/28149*', 'https://app.reconvision.com/departments/3130*', 'https://app.reconvision.com/departments/3136*', 'https://app.reconvision.com/departments/23406*', 'https://app.reconvision.com/departments/3160*', 'https://app.reconvision.com/departments/3881*', 'https://app.reconvision.com/departments/3131*', 'https://app.reconvision.com/departments/3985*', 'https://app.reconvision.com/work_orders/*/edit*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -9930,9 +9930,12 @@ function addOrderedButton(link, woId) {
 }
 
 // ---- "FILTERS FILLED" toggle: red = not filled, green = filled. ----
-// Only shown in these buckets. State is remembered in this browser.
+// Only shown in these buckets, and ONLY while the "Filter Room" option is ON
+// (the toggle in Assign Watcher's Tampermonkey menu, stored in localStorage).
 const FILLED_DEPTS = ['3985', '3160', '3131'];
 const FILLED_KEY = 'pu_filters_filled';
+const FILTER_ROOM_KEY = 'assign_watch_on';   // shared with Assign Watcher's Filter Room toggle
+function filterRoomOn() { try { return localStorage.getItem(FILTER_ROOM_KEY) === '1'; } catch (e) { return false; } }
 function currentDept() { const d = location.pathname.match(/\/departments\/(\d+)/); return d ? d[1] : ''; }
 function filledList() { try { return JSON.parse(localStorage.getItem(FILLED_KEY) || '[]'); } catch (e) { return []; } }
 function isFilled(woId) { return filledList().includes(String(woId)); }
@@ -9967,27 +9970,38 @@ function addFilledButton(stock, woId) {
   stock.appendChild(b);
 }
 
+// Add or remove the FILTERS FILLED button on a row to match the Filter Room
+// toggle. Runs every scan (even on already-marked rows) so turning Filter Room
+// off actually clears the buttons, and turning it on brings them back.
+function syncFilled(link) {
+  if (!FILLED_DEPTS.includes(currentDept())) return;
+  const stock = link.querySelector('.info-bar__item--stock');
+  const m = (link.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
+  if (!stock || !m) return;
+  const existing = stock.querySelector('.pu-filled-btn');
+  if (filterRoomOn()) {
+    if (!existing) {
+      stock.style.display = 'flex';
+      stock.style.flexDirection = 'column';
+      stock.style.alignItems = 'flex-start';
+      addFilledButton(stock, m[1]);
+    }
+  } else if (existing) {
+    existing.remove();
+  }
+}
+
 function bucketScan() {
   document.querySelectorAll('a.work-order-link').forEach(link => {
+    syncFilled(link);                          // FILTERS FILLED button follows the Filter Room toggle
     if (link.hasAttribute(MARK)) return;
     const makeEl = link.querySelector('.info-bar__item--make');
     const ymm = makeEl ? makeEl.innerText.trim() : '';
     if (!ymm) return;                          // not rendered yet -- next scan
     if (isEuropean(ymm)) {
       // Euro cars use the EU Order Filters flow, so they get no 🔧 Filters button.
-      // But in the watched buckets they still need a FILTERS FILLED toggle, so the
-      // filter room can mark them done and the Assign Watcher can go quiet on them.
+      // (Their FILTERS FILLED toggle is handled by syncFilled above.)
       link.setAttribute(MARK, 'euro');
-      const em = (link.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
-      const estock = link.querySelector('.info-bar__item--stock');
-      if (em && estock && FILLED_DEPTS.includes(currentDept())) {
-        if (!estock.classList.contains('rv-fs-stacked')) {
-          estock.style.display = 'flex';
-          estock.style.flexDirection = 'column';
-          estock.style.alignItems = 'flex-start';
-        }
-        addFilledButton(estock, em[1]);
-      }
       return;
     }
     const m = (link.getAttribute('href') || '').match(/\/work_orders\/(\d+)/);
@@ -10020,7 +10034,7 @@ function bucketScan() {
     } else {
       log('WO', m[1], 'is stage', stage, '-> no Filters button');
     }
-    if (FILLED_DEPTS.includes(currentDept())) addFilledButton(stock, m[1]);
+    // FILTERS FILLED button is handled by syncFilled() (gated on the Filter Room toggle).
   });
 }
 
@@ -10067,7 +10081,7 @@ async function doFilters() {
 if (/^\/departments\/(28149|3130|3136|23406|3160|3881|3131|3985)/.test(location.pathname)) initBucket();
 else if (/\/work_orders\/\d+\/edit/.test(location.pathname) && location.hash === HASH_KEY) doFilters();
 
-log('v1.9 loaded');
+log('v2.0 loaded');
 })();
 });
 
