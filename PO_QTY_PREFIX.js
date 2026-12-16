@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tekion PO Qty Prefix
 // @namespace    reconclipboard
-// @version      2.4
+// @version      2.5
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PO_QTY_PREFIX.js
@@ -55,8 +55,20 @@ function run() {
       nameCell.appendChild(tag);   // keep it last so it stays on the right
     }
 
+    // the qty text lives in an inner chip so we can highlight it without
+    // coloring the left-side spacer
+    let chip = tag.querySelector('.po-qty-chip');
+    if (!chip) { chip = document.createElement('span'); chip.className = 'po-qty-chip'; tag.textContent = ''; tag.appendChild(chip); }
+
     const want = 'QTY. ' + qty;
-    if (tag.textContent !== want) tag.textContent = want;
+    if (chip.textContent !== want) chip.textContent = want;
+
+    // qty over 1 = bold red + highlight so multi-part lines jump out; qty 1 stays plain
+    const hot = qty > 1;
+    const style = hot
+      ? 'color:#dc2626;font-weight:800;background:rgba(220,38,38,.15);border:1px solid rgba(220,38,38,.55);border-radius:5px;padding:1px 7px;'
+      : '';
+    if (chip.style.cssText !== style) chip.style.cssText = style;
   });
 }
 
