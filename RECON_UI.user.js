@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.30
+// @version      0.31
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -557,16 +557,16 @@ function fillCard(card, d) {
   const date = d.estDate
     ? '<span class="ru-date" data-wo="' + escHtml(d.woId) + '" data-val="' + escHtml(d.estDate) + '" title="Click to change date">' + escHtml(d.estDate) + '</span>'
     : '<span class="ru-date ru-date-empty" data-wo="' + escHtml(d.woId) + '" data-val="" title="Click to set date">set date</span>';
-  const filt = FILTER_FLAG[d.woId];
+  const filt = FILTER_FLAG[d.woId];   // notes say filters were ordered -> fills the Filters button
   const notes = d.woId
-    ? '<span class="ru-notes' + (d.notesCount ? '' : ' ru-notes-empty') + (filt ? ' ru-notes-filters' : '') + '" data-wo="' + escHtml(d.woId) + '" title="' + (filt ? 'Filters ordered — ' : '') + 'hover to preview notes · click to open">📝 Notes' + (d.notesCount ? ' (' + d.notesCount + ')' : '') + '</span>'
+    ? '<span class="ru-notes' + (d.notesCount ? '' : ' ru-notes-empty') + '" data-wo="' + escHtml(d.woId) + '" title="Hover to preview notes · click to open">📝 Notes' + (d.notesCount ? ' (' + d.notesCount + ')' : '') + '</span>'
     : '';
   const disp = d.dispatched
     ? '<span class="ru-disp ru-disp-on ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to change dispatch">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
     : '<span class="ru-disp ru-disp-off ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to dispatch">Not dispatched</span>';
 
   const filtersBtn = d.woId
-    ? '<button type="button" class="ru-filtersbtn" data-wo="' + escHtml(d.woId) + '" title="Open RO in RV + Tekion and look up filters in PartsTech">🔧 FILTERS</button>'
+    ? '<button type="button" class="ru-filtersbtn' + (filt ? ' ru-filtersbtn-on' : '') + '" data-wo="' + escHtml(d.woId) + '" title="' + (filt ? 'Filters ordered — ' : '') + 'open RO in RV + Tekion and look up filters in PartsTech">FILTERS</button>'
     : '';
 
   card.innerHTML =
@@ -688,11 +688,14 @@ GM_addStyle(`
   .ru-prio-high{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.16),#0b1220 300px);}
   .ru-prio-medium{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.13),#0b1220 300px);}
   .ru-prio-low{border-left-color:#64748b;}
-  .ru-filtersbtn{align-self:stretch;writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center;
-    min-width:34px;padding:10px 3px;border-radius:8px;cursor:pointer;flex:none;letter-spacing:2px;
-    background:#0f766e;color:#ccfbf1;border:1px solid #14b8a6;font-weight:800;font-size:13px;
-    font-family:"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s,border-color .12s;}
-  .ru-filtersbtn:hover{background:#115e59;color:#fff;border-color:#2dd4bf;}
+  .ru-filtersbtn{align-self:stretch;writing-mode:vertical-rl;text-orientation:upright;display:flex;
+    align-items:center;justify-content:center;flex:none;width:22px;padding:6px 0;margin-right:-18px;
+    letter-spacing:1px;border:1.5px solid #38bdf8;border-radius:7px;cursor:pointer;
+    background:transparent;color:#38bdf8;font-weight:800;font-size:12px;
+    font-family:"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s,color .12s,border-color .12s;}
+  .ru-filtersbtn:hover{background:rgba(56,189,248,.14);}
+  .ru-filtersbtn-on{background:#38bdf8;color:#0b1220;}           /* filters ordered -> solid fill */
+  .ru-filtersbtn-on:hover{background:#7dd3fc;}
   .ru-photo{height:92px;width:124px;object-fit:cover;border-radius:7px;border:1px solid #334155;flex:none;}
   .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:13px;color:#64748b;background:#111827;}
   .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:7px;}
@@ -743,8 +746,6 @@ GM_addStyle(`
   .ru-notes{font-size:15px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
   .ru-notes:hover{border-color:#38bdf8;color:#fff;}
   .ru-notes-empty{opacity:.55;}
-  .ru-notes-filters{border-color:#10b981;color:#6ee7b7;box-shadow:0 0 9px 2px rgba(16,185,129,.7);}
-  .ru-notes-filters:hover{border-color:#34d399;color:#d1fae5;box-shadow:0 0 12px 3px rgba(16,185,129,.85);}
   .ru-notes-tip{position:fixed;z-index:2147483645;max-width:440px;min-width:200px;max-height:340px;overflow:auto;
     background:#111827;color:#f3f4f6;border:1px solid #475569;border-radius:8px;padding:8px 10px;
     font:13px/1.45 "Segoe UI",Arial,sans-serif;white-space:pre-wrap;box-shadow:0 6px 24px rgba(0,0,0,.55);display:none;}
@@ -818,5 +819,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.30 loaded — vertical Filters button on each card opens the RO edit page with #pu_filters=1 (drives PartsTech + Tekion). Standalone; not part of the Walser Recon bundle.');
+log('v0.31 loaded — Filters button: vertical upright, thin, hollow blue outline, fills solid when filters ordered; flush to photo. Standalone; not part of the Walser Recon bundle.');
 })();
