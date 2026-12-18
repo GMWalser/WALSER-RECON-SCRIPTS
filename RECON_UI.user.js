@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.26
+// @version      0.27
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -230,10 +230,14 @@ function extractRow(link) {
   const di = q('[name^="estimate_date-"]'); const estDate = di ? (di.value || '').trim() : '';
   const ti = q('[name^="estimate_time-"]'); const estTime = ti ? (ti.value || '').trim() : '';
 
+  // note count: RV renders it inside the notes button as .item-info.count
+  const ncEl = q('.info-bar__notes-button .item-info.count') || root.querySelector('.info-bar__notes-button .item-info.count');
+  const notesCount = ncEl ? (parseInt((ncEl.textContent || '').replace(/\D/g, ''), 10) || 0) : 0;
+
   return {
     woId, stock, inv, dmsRo, vin, ymmRaw, color, mileage, tag,
     stage, stageNum, deptTime, reconTime, cycleStatus,
-    dispatched, dispatchedTo, priority, estDate, estTime,
+    dispatched, dispatchedTo, priority, estDate, estTime, notesCount,
     photo: getPhoto(desk), parts: getParts(root),
   };
 }
@@ -511,7 +515,7 @@ function fillCard(card, d) {
     ? '<span class="ru-date" data-wo="' + escHtml(d.woId) + '" data-val="' + escHtml(d.estDate) + '" title="Click to change date">' + escHtml(d.estDate) + '</span>'
     : '<span class="ru-date ru-date-empty" data-wo="' + escHtml(d.woId) + '" data-val="" title="Click to set date">set date</span>';
   const notes = d.woId
-    ? '<span class="ru-notes" data-wo="' + escHtml(d.woId) + '" title="Hover to preview notes · click to open">📝 Notes</span>'
+    ? '<span class="ru-notes' + (d.notesCount ? '' : ' ru-notes-empty') + '" data-wo="' + escHtml(d.woId) + '" title="Hover to preview notes · click to open">📝 Notes' + (d.notesCount ? ' (' + d.notesCount + ')' : '') + '</span>'
     : '';
   const disp = d.dispatched
     ? '<span class="ru-disp ru-disp-on ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to change dispatch">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
@@ -554,7 +558,11 @@ function renderCard(link) {
     root.appendChild(card);
   }
   if (card.querySelector('.ru-editing')) return;   // date being edited — don't clobber the native form
-  fillCard(card, d);
+  // Only rebuild the card when the data actually changed. Rebuilding every scan
+  // (and on every DOM mutation) churned the card constantly, which tore down the
+  // Notes node mid-hover so the preview never fired. Skip when unchanged.
+  const sig = JSON.stringify(d);
+  if (card.dataset.sig !== sig) { fillCard(card, d); card.dataset.sig = sig; }
 
   // take over the row: collapse the native box, hide native children, keep our card
   root.classList.add('ru-taken');
@@ -679,6 +687,7 @@ GM_addStyle(`
   .ru-qa:disabled{background:#334155;border-color:#475569;color:#94a3b8;cursor:wait;}
   .ru-notes{font-size:15px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
   .ru-notes:hover{border-color:#38bdf8;color:#fff;}
+  .ru-notes-empty{opacity:.55;}
   .ru-notes-tip{position:fixed;z-index:2147483645;max-width:440px;min-width:200px;max-height:340px;overflow:auto;
     background:#111827;color:#f3f4f6;border:1px solid #475569;border-radius:8px;padding:8px 10px;
     font:13px/1.45 "Segoe UI",Arial,sans-serif;white-space:pre-wrap;box-shadow:0 6px 24px rgba(0,0,0,.55);display:none;}
@@ -750,5 +759,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.26 loaded — added Notes chip (hover to preview, click to open). Standalone; not part of the Walser Recon bundle.');
+log('v0.27 loaded — Notes shows count + hover preview fixed (cards only re-render on data change). Standalone; not part of the Walser Recon bundle.');
 })();
