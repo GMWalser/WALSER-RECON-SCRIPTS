@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.23
+// @version      0.24
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -612,17 +612,18 @@ GM_addStyle(`
   .ru-dateform input.estimate-date{display:inline-block !important;font-size:16px;padding:3px 8px;border-radius:6px;border:1px solid #38bdf8;background:#0b1220 !important;color:#e2e8f0 !important;width:120px;text-align:center;}  /* ...re-show only the date input */
   .ru-right{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;flex:none;}
   .ru-disp{font-size:18px;font-weight:700;text-align:right;}
-  .ru-disp-on{color:#fbbf24;}
-  .ru-disp-off{color:#f87171;}
+  .ru-disp-on{color:#7dd3fc;}                 /* assigned — soft sky accent, on theme */
+  .ru-disp-off{color:#f87171;}                /* not dispatched — muted warn red */
   .ru-disp-link{cursor:pointer;}
-  .ru-disp-link:hover{text-decoration:underline;filter:brightness(1.2);}
+  .ru-disp-link:hover{text-decoration:underline;filter:brightness(1.15);}
   .ru-qa-row{display:flex;gap:6px;margin-top:8px;justify-content:flex-end;}
-  .ru-qa{height:28px;min-width:32px;padding:0 9px;border-radius:6px;border:none;cursor:pointer;color:#fff;font-weight:800;font-size:13px;}
-  .ru-qa-me{background:#16a34a;}
-  .ru-qa-me:hover{background:#15803d;}
-  .ru-qa-un{background:#dc2626;}
-  .ru-qa-un:hover{background:#b91c1c;}
-  .ru-qa:disabled{background:#555;cursor:wait;}
+  .ru-qa{height:28px;min-width:34px;padding:0 11px;border-radius:6px;cursor:pointer;font-weight:800;font-size:13px;
+    border:1px solid #475569;background:#1e293b;color:#e2e8f0;transition:background .12s;}
+  .ru-qa-me{background:rgba(34,197,94,.14);border-color:#22c55e;color:#4ade80;}
+  .ru-qa-me:hover{background:rgba(34,197,94,.26);}
+  .ru-qa-un{background:rgba(239,68,68,.14);border-color:#ef4444;color:#f87171;}
+  .ru-qa-un:hover{background:rgba(239,68,68,.26);}
+  .ru-qa:disabled{background:#334155;border-color:#475569;color:#94a3b8;cursor:wait;}
   .ru-miss{color:#ef4444;font-weight:800;}
   #${IDP}findbar{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;
     margin:0 0 12px 0;padding:10px 16px;background:#0b1220;border:1px solid #38bdf8;border-radius:11px;
@@ -667,5 +668,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.23 loaded — added Me/unassign quick buttons on the card (ported from RV Quick Assign). Standalone; not part of the Walser Recon bundle.');
+log('v0.24 loaded — recolored dispatch name + Me/unassign buttons to match the theme. Standalone; not part of the Walser Recon bundle.');
 })();
