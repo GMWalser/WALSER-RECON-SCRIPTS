@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.24
+// @version      0.25
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -618,11 +618,8 @@ GM_addStyle(`
   .ru-disp-link:hover{text-decoration:underline;filter:brightness(1.15);}
   .ru-qa-row{display:flex;gap:6px;margin-top:8px;justify-content:flex-end;}
   .ru-qa{height:28px;min-width:34px;padding:0 11px;border-radius:6px;cursor:pointer;font-weight:800;font-size:13px;
-    border:1px solid #475569;background:#1e293b;color:#e2e8f0;transition:background .12s;}
-  .ru-qa-me{background:rgba(34,197,94,.14);border-color:#22c55e;color:#4ade80;}
-  .ru-qa-me:hover{background:rgba(34,197,94,.26);}
-  .ru-qa-un{background:rgba(239,68,68,.14);border-color:#ef4444;color:#f87171;}
-  .ru-qa-un:hover{background:rgba(239,68,68,.26);}
+    border:1px solid #475569;background:#1e293b;color:#cbd5e1;transition:border-color .12s,color .12s,background .12s;}
+  .ru-qa:hover{border-color:#38bdf8;color:#fff;background:#223047;}
   .ru-qa:disabled{background:#334155;border-color:#475569;color:#94a3b8;cursor:wait;}
   .ru-miss{color:#ef4444;font-weight:800;}
   #${IDP}findbar{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;
@@ -668,5 +665,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.24 loaded — recolored dispatch name + Me/unassign buttons to match the theme. Standalone; not part of the Walser Recon bundle.');
+log('v0.25 loaded — Me/unassign buttons now neutral slate (sky hover), no green/red. Standalone; not part of the Walser Recon bundle.');
 })();
