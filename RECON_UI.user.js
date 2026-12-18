@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.21
+// @version      0.22
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -267,6 +267,19 @@ function openTekion(ro) {
   }, 500);
 }
 
+// Dispatch / assign: click RV's own dispatch control to open its real
+// assign-technician modal (a centered Magnific Popup), then let the user pick
+// the tech/vendor in RV's own UI. Safest path — we don't blind-POST.
+function openDispatch(wo) {
+  const link = findLink(wo);
+  if (!link) { log('dispatch: row not found', wo); return; }
+  const desk = link.querySelector('.desktop') || link;     // never the mobile duplicate
+  const btn = desk.querySelector('.info-bar__dispatch-button')
+           || desk.querySelector('[data-url*="assign_technician_modal"]');
+  if (!btn) { log('dispatch: native control not found', wo); return; }
+  btn.click();   // RV opens its centered assign modal; trigger position doesn't matter
+}
+
 // --- Editable estimate date -------------------------------------------------
 // Reuse RV's OWN date field + calendar: on click we move RV's native date form
 // (its datepicker and CSRF token intact) into our card. The user picks a date in
@@ -361,8 +374,8 @@ function fillCard(card, d) {
     ? '<span class="ru-date" data-wo="' + escHtml(d.woId) + '" data-val="' + escHtml(d.estDate) + '" title="Click to change date">' + escHtml(d.estDate) + '</span>'
     : '<span class="ru-date ru-date-empty" data-wo="' + escHtml(d.woId) + '" data-val="" title="Click to set date">set date</span>';
   const disp = d.dispatched
-    ? '<span class="ru-disp ru-disp-on">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
-    : '<span class="ru-disp ru-disp-off">Not dispatched</span>';
+    ? '<span class="ru-disp ru-disp-on ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to change dispatch">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
+    : '<span class="ru-disp ru-disp-off ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to dispatch">Not dispatched</span>';
 
   card.innerHTML =
     photo +
@@ -512,6 +525,8 @@ GM_addStyle(`
   .ru-disp{font-size:18px;font-weight:700;text-align:right;}
   .ru-disp-on{color:#fbbf24;}
   .ru-disp-off{color:#f87171;}
+  .ru-disp-link{cursor:pointer;}
+  .ru-disp-link:hover{text-decoration:underline;filter:brightness(1.2);}
   .ru-miss{color:#ef4444;font-weight:800;}
   #${IDP}findbar{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;
     margin:0 0 12px 0;padding:10px 16px;background:#0b1220;border:1px solid #38bdf8;border-radius:11px;
@@ -533,6 +548,8 @@ document.addEventListener('click', function (e) {
   if (v) { e.preventDefault(); e.stopPropagation(); copyText(v.getAttribute('data-vin'), v); return; }
   const dt = e.target.closest('.ru-date');
   if (dt && !dt.classList.contains('ru-editing')) { e.preventDefault(); e.stopPropagation(); beginDateEdit(dt); return; }
+  const dp = e.target.closest('.ru-disp-link');
+  if (dp) { e.preventDefault(); e.stopPropagation(); openDispatch(dp.getAttribute('data-wo')); return; }
 }, true);
 
 scan();
@@ -550,5 +567,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.21 loaded — RO# click reuses an open Tekion fulfillment tab (own receiver) or opens one. Standalone; not part of the Walser Recon bundle.');
+log('v0.22 loaded — dispatch chip opens RV\'s native assign-technician modal. Standalone; not part of the Walser Recon bundle.');
 })();
