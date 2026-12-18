@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.27
+// @version      0.28
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -421,6 +421,39 @@ function openNotes(wo) {
   else log('notes: native button not found', wo);
 }
 
+// --- "Filters ordered" flag -------------------------------------------------
+// Highlight any car whose notes say filters were ordered, so it's obvious at a
+// glance. We only read notes for cars that HAVE notes (RV gives the count),
+// one fetch at a time in the background, cached — no hammering RV.
+const FILTER_FLAG = {};   // wo -> true if a note mentions filters + ordered
+const FILTER_DONE = {};   // wo -> last-checked timestamp
+const filterQueue = [];
+let filterBusy = false;
+function filtersOrderedIn(text) {
+  // any single note line that mentions both "filter" and "order"
+  return String(text).split('\n').some(l => /filter/i.test(l) && /order/i.test(l));
+}
+function enqueueFilterCheck(wo) {
+  if (!wo) return;
+  if (FILTER_DONE[wo] && Date.now() - FILTER_DONE[wo] < 120000) return;   // re-check at most every 2 min
+  if (filterQueue.indexOf(wo) === -1) filterQueue.push(wo);
+}
+async function processFilterQueue() {
+  if (filterBusy) return;
+  const wo = filterQueue.shift();
+  if (!wo) return;
+  filterBusy = true;
+  try {
+    const text = await loadNotes(wo);
+    const was = FILTER_FLAG[wo];
+    FILTER_FLAG[wo] = filtersOrderedIn(text);
+    FILTER_DONE[wo] = Date.now();
+    if (FILTER_FLAG[wo] !== was) { const link = findLink(wo); if (link) renderCard(link); }   // show/clear badge
+  } catch (e) { FILTER_DONE[wo] = Date.now(); }
+  finally { filterBusy = false; }
+}
+setInterval(processFilterQueue, 200);
+
 // --- Editable estimate date -------------------------------------------------
 // Reuse RV's OWN date field + calendar: on click we move RV's native date form
 // (its datepicker and CSRF token intact) into our card. The user picks a date in
@@ -480,8 +513,9 @@ function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', 
 function commas(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
 function fillCard(card, d) {
-  card.className = 'ru-card' + (d.priority ? ' ru-prio-' + d.priority : '');
+  card.className = 'ru-card' + (d.priority ? ' ru-prio-' + d.priority : '') + (FILTER_FLAG[d.woId] ? ' ru-filters' : '');
   card.dataset.find = [d.stock, d.inv, d.dmsRo, d.vin, d.woId].filter(Boolean).join(' ').toUpperCase();
+  const filtersBadge = FILTER_FLAG[d.woId] ? '<span class="ru-filters-badge">🛠 FILTERS ORDERED</span>' : '';
 
   const photo = d.photo
     ? '<img class="ru-photo" src="' + escHtml(d.photo) + '" alt="">'
@@ -525,7 +559,7 @@ function fillCard(card, d) {
     photo +
     '<div class="ru-body">' +
       '<div class="ru-line">' + roBig +
-        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + mi + tag + parts + '</div>' +
+        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + mi + tag + parts + filtersBadge + '</div>' +
       '<div class="ru-line">' + stock + vin + inv + '</div>' +
       '<div class="ru-line">' + stage + cyc + date + notes + '</div>' +
     '</div>' +
@@ -561,8 +595,9 @@ function renderCard(link) {
   // Only rebuild the card when the data actually changed. Rebuilding every scan
   // (and on every DOM mutation) churned the card constantly, which tore down the
   // Notes node mid-hover so the preview never fired. Skip when unchanged.
-  const sig = JSON.stringify(d);
+  const sig = JSON.stringify(d) + (FILTER_FLAG[d.woId] ? '|F' : '');
   if (card.dataset.sig !== sig) { fillCard(card, d); card.dataset.sig = sig; }
+  if (d.notesCount > 0) enqueueFilterCheck(d.woId);   // background-check notes for "filters ordered"
 
   // take over the row: collapse the native box, hide native children, keep our card
   root.classList.add('ru-taken');
@@ -688,6 +723,9 @@ GM_addStyle(`
   .ru-notes{font-size:15px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
   .ru-notes:hover{border-color:#38bdf8;color:#fff;}
   .ru-notes-empty{opacity:.55;}
+  .ru-filters-badge{font-size:14px;font-weight:800;letter-spacing:.3px;color:#34d399;background:rgba(16,185,129,.18);
+    border:1px solid #10b981;border-radius:20px;padding:3px 11px;white-space:nowrap;}
+  .ru-filters{box-shadow:0 0 0 1px #10b981, 0 1px 8px rgba(16,185,129,.25);}
   .ru-notes-tip{position:fixed;z-index:2147483645;max-width:440px;min-width:200px;max-height:340px;overflow:auto;
     background:#111827;color:#f3f4f6;border:1px solid #475569;border-radius:8px;padding:8px 10px;
     font:13px/1.45 "Segoe UI",Arial,sans-serif;white-space:pre-wrap;box-shadow:0 6px 24px rgba(0,0,0,.55);display:none;}
@@ -759,5 +797,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.27 loaded — Notes shows count + hover preview fixed (cards only re-render on data change). Standalone; not part of the Walser Recon bundle.');
+log('v0.28 loaded — highlight cars whose notes say filters ordered. Standalone; not part of the Walser Recon bundle.');
 })();
