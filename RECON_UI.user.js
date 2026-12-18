@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.28
+// @version      0.29
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -513,9 +513,8 @@ function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', 
 function commas(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
 function fillCard(card, d) {
-  card.className = 'ru-card' + (d.priority ? ' ru-prio-' + d.priority : '') + (FILTER_FLAG[d.woId] ? ' ru-filters' : '');
+  card.className = 'ru-card' + (d.priority ? ' ru-prio-' + d.priority : '');
   card.dataset.find = [d.stock, d.inv, d.dmsRo, d.vin, d.woId].filter(Boolean).join(' ').toUpperCase();
-  const filtersBadge = FILTER_FLAG[d.woId] ? '<span class="ru-filters-badge">🛠 FILTERS ORDERED</span>' : '';
 
   const photo = d.photo
     ? '<img class="ru-photo" src="' + escHtml(d.photo) + '" alt="">'
@@ -548,8 +547,9 @@ function fillCard(card, d) {
   const date = d.estDate
     ? '<span class="ru-date" data-wo="' + escHtml(d.woId) + '" data-val="' + escHtml(d.estDate) + '" title="Click to change date">' + escHtml(d.estDate) + '</span>'
     : '<span class="ru-date ru-date-empty" data-wo="' + escHtml(d.woId) + '" data-val="" title="Click to set date">set date</span>';
+  const filt = FILTER_FLAG[d.woId];
   const notes = d.woId
-    ? '<span class="ru-notes' + (d.notesCount ? '' : ' ru-notes-empty') + '" data-wo="' + escHtml(d.woId) + '" title="Hover to preview notes · click to open">📝 Notes' + (d.notesCount ? ' (' + d.notesCount + ')' : '') + '</span>'
+    ? '<span class="ru-notes' + (d.notesCount ? '' : ' ru-notes-empty') + (filt ? ' ru-notes-filters' : '') + '" data-wo="' + escHtml(d.woId) + '" title="' + (filt ? 'Filters ordered — ' : '') + 'hover to preview notes · click to open">📝 Notes' + (d.notesCount ? ' (' + d.notesCount + ')' : '') + '</span>'
     : '';
   const disp = d.dispatched
     ? '<span class="ru-disp ru-disp-on ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to change dispatch">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
@@ -559,7 +559,7 @@ function fillCard(card, d) {
     photo +
     '<div class="ru-body">' +
       '<div class="ru-line">' + roBig +
-        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + mi + tag + parts + filtersBadge + '</div>' +
+        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + mi + tag + parts + '</div>' +
       '<div class="ru-line">' + stock + vin + inv + '</div>' +
       '<div class="ru-line">' + stage + cyc + date + notes + '</div>' +
     '</div>' +
@@ -723,9 +723,8 @@ GM_addStyle(`
   .ru-notes{font-size:15px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
   .ru-notes:hover{border-color:#38bdf8;color:#fff;}
   .ru-notes-empty{opacity:.55;}
-  .ru-filters-badge{font-size:14px;font-weight:800;letter-spacing:.3px;color:#34d399;background:rgba(16,185,129,.18);
-    border:1px solid #10b981;border-radius:20px;padding:3px 11px;white-space:nowrap;}
-  .ru-filters{box-shadow:0 0 0 1px #10b981, 0 1px 8px rgba(16,185,129,.25);}
+  .ru-notes-filters{border-color:#10b981;color:#6ee7b7;box-shadow:0 0 9px 2px rgba(16,185,129,.7);}
+  .ru-notes-filters:hover{border-color:#34d399;color:#d1fae5;box-shadow:0 0 12px 3px rgba(16,185,129,.85);}
   .ru-notes-tip{position:fixed;z-index:2147483645;max-width:440px;min-width:200px;max-height:340px;overflow:auto;
     background:#111827;color:#f3f4f6;border:1px solid #475569;border-radius:8px;padding:8px 10px;
     font:13px/1.45 "Segoe UI",Arial,sans-serif;white-space:pre-wrap;box-shadow:0 6px 24px rgba(0,0,0,.55);display:none;}
@@ -797,5 +796,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.28 loaded — highlight cars whose notes say filters ordered. Standalone; not part of the Walser Recon bundle.');
+log('v0.29 loaded — filters-ordered now a glowing halo on the Notes button (no badge). Standalone; not part of the Walser Recon bundle.');
 })();
