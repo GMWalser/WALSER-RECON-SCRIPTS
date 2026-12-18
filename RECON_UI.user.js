@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.22
+// @version      0.23
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -280,6 +280,90 @@ function openDispatch(wo) {
   btn.click();   // RV opens its centered assign modal; trigger position doesn't matter
 }
 
+// --- Quick assign: "Me" / unassign — ported from the RV Quick Assign script.
+// Reuses the SAME saved-name localStorage key, so a name set there carries over.
+// Opens RV's assign modal, selects the right radio, submits its form.
+const QA_UNASSIGN_ID = '-1';
+const QA_NAME_KEY = 'rv_quick_assign_my_name';
+const QA_RADIO_SEL = 'input[type="radio"][name="assigne[technicians][]"]';
+function qaGetName() { try { return localStorage.getItem(QA_NAME_KEY) || ''; } catch (e) { return ''; } }
+function qaSaveName(n) { try { localStorage.setItem(QA_NAME_KEY, n); } catch (e) {} }
+function qaClearName() { try { localStorage.removeItem(QA_NAME_KEY); } catch (e) {} }
+function qaLabelFor(r) { const lab = r.id ? document.querySelector('.mfp-content label[for="' + r.id + '"]') : null; return lab ? lab.textContent.trim() : ''; }
+function qaWaitFor(fn, ms) { return new Promise(res => { const s = Date.now(); (function t() { const v = fn(); if (v) return res(v); if (Date.now() - s > ms) return res(null); setTimeout(t, 100); })(); }); }
+
+// One-time name picker (lives inside the Magnific wrapper so it keeps focus).
+function qaPickName(radios) {
+  return new Promise(resolve => {
+    const names = [...radios].filter(r => r.value !== QA_UNASSIGN_ID).map(qaLabelFor).filter(Boolean);
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font-family:Segoe UI,sans-serif;';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#1a1a1a;color:#fff;border:2px solid #16a34a;border-radius:10px;padding:16px;width:340px;max-height:80vh;display:flex;flex-direction:column;gap:8px;';
+    box.innerHTML = '<div style="font-weight:700;font-size:14px;">Which one is you?</div><div style="font-size:12px;color:#9ca3af;">One-time setup. Saved in this browser only. Alt+click Me later to change it.</div>';
+    const search = document.createElement('input');
+    search.placeholder = 'Type to filter...';
+    search.style.cssText = 'padding:6px;border-radius:6px;border:1px solid #444;background:#0d0d0d;color:#fff;';
+    const list = document.createElement('div');
+    list.style.cssText = 'overflow:auto;display:flex;flex-direction:column;gap:4px;';
+    const cancel = document.createElement('button');
+    cancel.type = 'button'; cancel.textContent = 'Cancel';
+    cancel.style.cssText = 'padding:6px;border-radius:6px;border:none;background:#444;color:#fff;cursor:pointer;';
+    const done = v => { ov.remove(); resolve(v); };
+    const items = names.map(n => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = n;
+      b.style.cssText = 'text-align:left;padding:6px 8px;border-radius:6px;border:1px solid #333;background:#262626;color:#fff;cursor:pointer;';
+      b.addEventListener('click', () => done(n));
+      list.appendChild(b);
+      return b;
+    });
+    search.addEventListener('input', () => { const q = search.value.toLowerCase(); items.forEach(b => { b.style.display = b.textContent.toLowerCase().includes(q) ? '' : 'none'; }); });
+    cancel.addEventListener('click', () => done(''));
+    box.append(search, list, cancel);
+    ov.appendChild(box);
+    ['mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'keypress', 'focusin'].forEach(ev => ov.addEventListener(ev, e => e.stopPropagation()));
+    (document.querySelector('.mfp-wrap') || document.body).appendChild(ov);
+    setTimeout(() => search.focus(), 50);
+  });
+}
+
+async function quickAssign(wo, mode, btn, forceAsk) {
+  const link = findLink(wo);
+  if (!link) { log('assign: row not found', wo); return; }
+  const desk = link.querySelector('.desktop') || link;
+  const dispatchBtn = desk.querySelector('.info-bar__dispatch-button') || desk.querySelector('[data-url*="assign_technician_modal"]');
+  if (!dispatchBtn) { log('assign: native control not found', wo); return; }
+  if (btn) btn.disabled = true;
+  try {
+    dispatchBtn.click();   // open RV's assign modal
+    const radios = await qaWaitFor(() => { const l = document.querySelectorAll('.mfp-content ' + QA_RADIO_SEL); return l.length > 1 ? l : null; }, 8000);
+    if (!radios) { log('assign: list never loaded'); return; }
+    let radio = null;
+    if (mode === 'unassign') {
+      radio = [...radios].find(r => r.value === QA_UNASSIGN_ID);
+    } else {
+      let myName = qaGetName();
+      if (!myName || forceAsk) {
+        myName = await qaPickName(radios);
+        if (!myName) { const x = document.querySelector('.mfp-close'); if (x) x.click(); return; }
+        qaSaveName(myName);
+      }
+      const want = myName.toLowerCase();
+      radio = [...radios].find(r => qaLabelFor(r).toLowerCase() === want);
+      if (!radio) { qaClearName(); const x = document.querySelector('.mfp-close'); if (x) x.click(); alert('Your saved name was not found in the assign list. Click Me again to pick your name.'); return; }
+    }
+    if (!radio) { log('assign: radio not found for', mode); return; }
+    radio.click();
+    const form = radio.closest('form');
+    if (!form) { log('assign: no form around radio'); return; }
+    const submitBtn = form.querySelector('.button-area button, .button-area input[type="submit"], button[type="submit"], input[type="submit"]');
+    if (submitBtn) submitBtn.click(); else form.requestSubmit();
+    log('assign: submitted', mode);
+  } catch (e) { log('assign error', e); }
+  finally { setTimeout(() => { if (btn) btn.disabled = false; }, 2500); }
+}
+
 // --- Editable estimate date -------------------------------------------------
 // Reuse RV's OWN date field + calendar: on click we move RV's native date form
 // (its datepicker and CSRF token intact) into our card. The user picks a date in
@@ -385,7 +469,12 @@ function fillCard(card, d) {
       '<div class="ru-line">' + stock + vin + inv + '</div>' +
       '<div class="ru-line">' + stage + cyc + date + '</div>' +
     '</div>' +
-    '<div class="ru-right">' + disp + '</div>';
+    '<div class="ru-right">' + disp +
+      '<div class="ru-qa-row">' +
+        '<button type="button" class="ru-qa ru-qa-me" data-wo="' + escHtml(d.woId) + '" title="Assign this RO to me (Alt+click to change your name)">Me</button>' +
+        '<button type="button" class="ru-qa ru-qa-un" data-wo="' + escHtml(d.woId) + '" title="Unassign this RO">✕</button>' +
+      '</div>' +
+    '</div>';
 }
 
 function renderCard(link) {
@@ -527,6 +616,13 @@ GM_addStyle(`
   .ru-disp-off{color:#f87171;}
   .ru-disp-link{cursor:pointer;}
   .ru-disp-link:hover{text-decoration:underline;filter:brightness(1.2);}
+  .ru-qa-row{display:flex;gap:6px;margin-top:8px;justify-content:flex-end;}
+  .ru-qa{height:28px;min-width:32px;padding:0 9px;border-radius:6px;border:none;cursor:pointer;color:#fff;font-weight:800;font-size:13px;}
+  .ru-qa-me{background:#16a34a;}
+  .ru-qa-me:hover{background:#15803d;}
+  .ru-qa-un{background:#dc2626;}
+  .ru-qa-un:hover{background:#b91c1c;}
+  .ru-qa:disabled{background:#555;cursor:wait;}
   .ru-miss{color:#ef4444;font-weight:800;}
   #${IDP}findbar{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;
     margin:0 0 12px 0;padding:10px 16px;background:#0b1220;border:1px solid #38bdf8;border-radius:11px;
@@ -548,6 +644,10 @@ document.addEventListener('click', function (e) {
   if (v) { e.preventDefault(); e.stopPropagation(); copyText(v.getAttribute('data-vin'), v); return; }
   const dt = e.target.closest('.ru-date');
   if (dt && !dt.classList.contains('ru-editing')) { e.preventDefault(); e.stopPropagation(); beginDateEdit(dt); return; }
+  const qme = e.target.closest('.ru-qa-me');
+  if (qme) { e.preventDefault(); e.stopPropagation(); quickAssign(qme.getAttribute('data-wo'), 'me', qme, e.altKey); return; }
+  const qun = e.target.closest('.ru-qa-un');
+  if (qun) { e.preventDefault(); e.stopPropagation(); quickAssign(qun.getAttribute('data-wo'), 'unassign', qun); return; }
   const dp = e.target.closest('.ru-disp-link');
   if (dp) { e.preventDefault(); e.stopPropagation(); openDispatch(dp.getAttribute('data-wo')); return; }
 }, true);
@@ -567,5 +667,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.22 loaded — dispatch chip opens RV\'s native assign-technician modal. Standalone; not part of the Walser Recon bundle.');
+log('v0.23 loaded — added Me/unassign quick buttons on the card (ported from RV Quick Assign). Standalone; not part of the Walser Recon bundle.');
 })();
