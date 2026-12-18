@@ -1,17 +1,19 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.20
+// @version      0.21
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
 // @match        https://app.reconvision.com/departments/*
+// @match        https://app.tekioncloud.com/parts/*
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
 // @grant        GM_openInTab
+// @grant        GM_addValueChangeListener
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -24,6 +26,120 @@ function log(...a) { console.log(LOG, ...a); }
 // Every injected element id starts "wr-theme-" so Page Themes never recolors it.
 const IDP = 'wr-theme-reconui-';
 const VIN_RE = /[A-HJ-NPR-Z0-9]{17}/;   // VINs exclude I, O, Q
+
+// ---------------------------------------------------------------------------
+// TEKION OPEN — standalone port of the Walser bundle's proven receiver.
+// The list runs on reconvision.com; the receiver runs on a Tekion parts tab.
+// Clicking an RO# writes the request to OUR OWN GM storage (shared across all
+// RECON_UI tabs). A Tekion tab already sitting on the Parts Fulfillment page
+// claims it and types the RO in place (reusing that tab, on whatever monitor).
+// If no such tab answers in ~3s, we open one fresh. Browsers don't let a
+// userscript move a tab to another OS window, so reuse only works when the
+// existing Tekion tab is already on the fulfillment page — same as the bundle.
+// ---------------------------------------------------------------------------
+const TEKION_FULFILL_URL = 'https://app.tekioncloud.com/parts/ro-sales/parts-fulfillment';
+const RU_REQ = 'ru_tekion_ro_request', RU_ACK = 'ru_tekion_ack', RU_PENDING = 'ru_tekion_pending_ro';
+
+if (location.hostname === 'app.tekioncloud.com') {   // receiver only — no card UI here
+  setTimeout(startTekionReceiver, 500);
+  return;
+}
+
+function setNativeValue(el, value) {
+  const proto = Object.getPrototypeOf(el);
+  const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+  if (desc && desc.set) desc.set.call(el, value); else el.value = value;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: value.slice(-1) }));
+  el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: value.slice(-1) }));
+}
+
+// Drive Tekion's Create Fulfillment flow for one RO#. Ported from the bundle's
+// battle-tested runTekionFulfillment (same selectors, retypes, option match).
+function runTekionFulfillment(roNumber) {
+  const TLOG = '[Recon UI Tekion]';
+  let stage = 'navigateIfNeeded', attempts = 0;
+  let typedInp = null, typedAt = 0, retypes = 0;
+  const ROBOX = '[data-test-id^="@tekion-parts-partsRoSales-common-createGroupedPartRequestsSelect"] input.ant-v5-select-selection-search-input, [data-test-id^="@tekion-parts-partsRoSales-common-createGroupedPartRequestsSelect"] input.ant-select-search__field';
+  const roBox = () => document.querySelector(ROBOX);
+  const maxAttempts = 100;
+  console.log(TLOG, 'starting for RO#', roNumber);
+  const fire = (el) => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    ['mousedown', 'mouseup', 'click'].forEach(tp => el.dispatchEvent(new MouseEvent(tp, { bubbles: true, cancelable: true, clientX: x, clientY: y }))); };
+  const tick = setInterval(() => {
+    attempts++;
+    if (attempts > maxAttempts) { clearInterval(tick); console.log(TLOG, 'timed out at stage', stage); return; }
+    if (stage === 'navigateIfNeeded') {
+      if (!location.pathname.includes('/parts/ro-sales/parts-fulfillment')) {
+        GM_setValue(RU_PENDING, roNumber);
+        location.href = TEKION_FULFILL_URL;
+        clearInterval(tick); return;
+      }
+      stage = 'waitForCreateFulfillment'; return;
+    }
+    if (stage === 'waitForCreateFulfillment') {
+      const btn = document.querySelector('[data-test-id="@tekion-parts-partsRoSales-common-createGroupedPartRequestsModalButton"]');
+      if (btn) { btn.click(); stage = 'waitForRoInput'; } return;
+    }
+    if (stage === 'waitForRoInput') {
+      const inp = roBox();
+      if (inp) { fire(inp); inp.focus(); stage = 'typeIntoRoInput'; } return;
+    }
+    if (stage === 'typeIntoRoInput') {
+      const inp = roBox();
+      if (inp) { setNativeValue(inp, roNumber); typedInp = inp; typedAt = Date.now(); stage = 'waitForDropdownOption'; } return;
+    }
+    if (stage === 'waitForDropdownOption') {
+      const opts = Array.from(document.querySelectorAll('.ant-v5-select-item-option[title="' + roNumber + '"], .ant-select-item-option[title="' + roNumber + '"]'));
+      let match = opts[0] || null;
+      if (!match && retypes < 4) {
+        const cur = roBox(), waited = Date.now() - typedAt;
+        const lost = !typedInp || !typedInp.isConnected || cur !== typedInp || (cur && cur.value !== roNumber);
+        if ((lost && waited > 1500) || waited > 3000) { retypes++; console.log(TLOG, 're-typing RO, try', retypes); stage = 'waitForRoInput'; return; }
+      }
+      if (match) { fire(match); stage = 'waitForSubmit'; } return;
+    }
+    if (stage === 'waitForSubmit') {
+      const btn = document.querySelector('[data-test-id="@tekion-parts-roSalesDetailedView-createGroupedPartRequestsModal-container-submitButton"]');
+      if (btn && !btn.disabled) { clearInterval(tick); console.log(TLOG, 'submitting'); btn.click(); } return;
+    }
+  }, 250);
+}
+
+// Watch OUR storage for RO# requests; only a tab on the fulfillment page acts.
+// Claim-based lock so multiple Tekion tabs never fire the same request twice.
+function startTekionReceiver() {
+  const MY = 'tab_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  function tryClaimAndRun(req) {
+    const claimKey = 'ru_tekion_claimed_' + req.ts;
+    if (GM_getValue(claimKey, null)) return;
+    GM_setValue(claimKey, MY);
+    setTimeout(() => {
+      if (GM_getValue(claimKey, null) !== MY) return;
+      GM_setValue(RU_ACK, req.ts);
+      runTekionFulfillment(req.ro);
+    }, 200);
+  }
+  const pending = GM_getValue(RU_PENDING, null);
+  if (pending && location.pathname.includes('/parts/ro-sales/parts-fulfillment')) {
+    GM_setValue(RU_PENDING, null);
+    setTimeout(() => runTekionFulfillment(pending), 1500);
+  }
+  let lastSeen = 0;
+  const existing = GM_getValue(RU_REQ, null);
+  const fresh = location.hash.match(/ru_fresh=(\d+)/);
+  if (existing && fresh && Number(fresh[1]) === existing.ts) tryClaimAndRun(existing);
+  if (existing) lastSeen = existing.ts;
+  function check() {
+    const req = GM_getValue(RU_REQ, null);
+    if (req && req.ts !== lastSeen) {
+      lastSeen = req.ts;
+      if (location.pathname.includes('/parts/ro-sales/parts-fulfillment')) tryClaimAndRun(req);
+    }
+  }
+  try { if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(RU_REQ, check); } catch (e) {}
+  setInterval(check, 1000);
+}
 
 // ---------------------------------------------------------------------------
 // DATA LAYER — exact selectors confirmed from real RV bucket-page HTML.
@@ -130,15 +246,25 @@ function copyText(text, el) {
   try { navigator.clipboard.writeText(text).then(done).catch(fallback); } catch (e) { fallback(); }
 }
 
-// Open an RO# in Tekion. The "Tekion RO Fulfillment Opener" script (installed
-// separately, @match app.tekioncloud.com/parts/*) auto-drives the search when
-// the page loads with #rv_ro=<RO#> in the hash — so we just open that URL.
-// Standalone: no shared GM storage with the Walser bundle needed.
+// Open an RO# in Tekion. Write the request to our own GM storage; a Tekion tab
+// already on the fulfillment page (running RECON_UI's receiver) claims and
+// types it in place. If none answers in ~3s, open one fresh tab that drives it.
 function openTekion(ro) {
   if (!ro) return;
-  const url = 'https://app.tekioncloud.com/parts/ro-sales/parts-fulfillment#rv_ro=' + encodeURIComponent(ro);
-  try { if (typeof GM_openInTab === 'function') { GM_openInTab(url, { active: true, insert: true }); return; } } catch (e) {}
-  window.open(url, '_blank');   // click-initiated, so not pop-up-blocked
+  const ts = Date.now();
+  try { GM_setValue(RU_REQ, { ro: ro, ts: ts }); } catch (e) {}
+  let tries = 0;
+  const iv = setInterval(() => {
+    tries++;
+    let ack = 0; try { ack = GM_getValue(RU_ACK, 0); } catch (e) {}
+    if (ack === ts) { clearInterval(iv); log('Tekion: open tab took RO', ro); return; }
+    if (tries >= 6) {                                   // ~3s, no fulfillment tab answered -> open one
+      clearInterval(iv);
+      const url = TEKION_FULFILL_URL + '#ru_fresh=' + ts;
+      try { if (typeof GM_openInTab === 'function') { GM_openInTab(url, { active: true, insert: true }); return; } } catch (e) {}
+      window.open(url, '_blank');                       // click-initiated, so not pop-up-blocked
+    }
+  }, 500);
 }
 
 // --- Editable estimate date -------------------------------------------------
@@ -424,5 +550,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.20 loaded — click RO# to open it in Tekion (#rv_ro hash). Standalone; not part of the Walser Recon bundle.');
+log('v0.21 loaded — RO# click reuses an open Tekion fulfillment tab (own receiver) or opens one. Standalone; not part of the Walser Recon bundle.');
 })();
