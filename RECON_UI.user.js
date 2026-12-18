@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.8
+// @version      0.9
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -213,40 +213,40 @@ GM_addStyle(`
   .ru-taken{display:block !important;width:100% !important;min-height:0 !important;height:auto !important;
     max-height:none !important;flex:1 1 100% !important;
     padding:0 !important;margin:0 !important;border:0 !important;background:none !important;box-shadow:none !important;}
-  .ru-card{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;
+  .ru-card{display:flex;align-items:center;gap:18px;width:100%;box-sizing:border-box;
     font-family:"Segoe UI",system-ui,sans-serif;
-    margin:0 0 7px 0;padding:11px 18px;border:1px solid #334155;border-left:6px solid #475569;
-    border-radius:9px;background:#0b1220;color:#e2e8f0;box-shadow:0 1px 6px rgba(0,0,0,.3);}
-  .ru-prio-critical{border-left-color:#ef4444;background:linear-gradient(90deg,rgba(239,68,68,.17),#0b1220 260px);}
-  .ru-prio-high{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.16),#0b1220 260px);}
-  .ru-prio-medium{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.13),#0b1220 260px);}
+    margin:0 0 9px 0;padding:16px 22px;border:1px solid #334155;border-left:7px solid #475569;
+    border-radius:10px;background:#0b1220;color:#e2e8f0;box-shadow:0 1px 6px rgba(0,0,0,.3);}
+  .ru-prio-critical{border-left-color:#ef4444;background:linear-gradient(90deg,rgba(239,68,68,.17),#0b1220 300px);}
+  .ru-prio-high{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.16),#0b1220 300px);}
+  .ru-prio-medium{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.13),#0b1220 300px);}
   .ru-prio-low{border-left-color:#64748b;}
-  .ru-photo{height:66px;width:92px;object-fit:cover;border-radius:6px;border:1px solid #334155;flex:none;}
-  .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:11px;color:#64748b;background:#111827;}
-  .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px;}
-  .ru-line{display:flex;align-items:center;gap:11px;flex-wrap:wrap;min-width:0;}
-  .ru-stock{font-size:20px;font-weight:800;letter-spacing:.4px;color:#fff;}
-  .ru-veh{font-size:16px;color:#cbd5e1;}
-  .ru-tag2{font-size:12px;font-weight:800;letter-spacing:.3px;color:#e2e8f0;background:#1e293b;border:1px solid #475569;border-radius:5px;padding:1px 8px;}
-  .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;letter-spacing:.3px;color:#93c5fd;
+  .ru-photo{height:92px;width:124px;object-fit:cover;border-radius:7px;border:1px solid #334155;flex:none;}
+  .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:13px;color:#64748b;background:#111827;}
+  .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:7px;}
+  .ru-line{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0;}
+  .ru-stock{font-size:26px;font-weight:800;letter-spacing:.4px;color:#fff;}
+  .ru-veh{font-size:20px;color:#cbd5e1;}
+  .ru-tag2{font-size:14px;font-weight:800;letter-spacing:.3px;color:#e2e8f0;background:#1e293b;border:1px solid #475569;border-radius:6px;padding:2px 10px;}
+  .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px;letter-spacing:.3px;color:#93c5fd;
     cursor:pointer;border-bottom:1px dashed rgba(147,197,253,.55);user-select:all;}
   .ru-vin:hover{color:#bfdbfe;}
   .ru-copied{color:#4ade80 !important;border-bottom-color:#4ade80 !important;}
-  .ru-inv{font-size:14px;color:#64748b;}
-  .ru-ro{font-size:14px;color:#94a3b8;}
+  .ru-inv{font-size:16px;color:#64748b;}
+  .ru-ro{font-size:16px;color:#94a3b8;}
   .ru-ro-no{color:#f87171;}
-  .ru-mi{font-size:14px;color:#64748b;}
-  .ru-stage{font-size:15px;color:#cbd5e1;}
-  .ru-parts{font-size:12px;font-weight:800;padding:2px 8px;border-radius:20px;letter-spacing:.2px;}
+  .ru-mi{font-size:16px;color:#64748b;}
+  .ru-stage{font-size:18px;color:#cbd5e1;}
+  .ru-parts{font-size:14px;font-weight:800;padding:3px 10px;border-radius:20px;letter-spacing:.2px;}
   .ru-parts-g{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid #22c55e;}
   .ru-parts-r{background:rgba(239,68,68,.16);color:#f87171;border:1px solid #ef4444;}
-  .ru-time{font-size:14px;color:#94a3b8;}
+  .ru-time{font-size:17px;color:#94a3b8;}
   .ru-time b{color:#e2e8f0;}
   .ru-time-warn,.ru-time-warn b{color:#fbbf24;}
   .ru-time-crit,.ru-time-crit b{color:#f87171;}
-  .ru-date{font-size:14px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:5px;padding:1px 8px;}
+  .ru-date{font-size:17px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;}
   .ru-right{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;flex:none;}
-  .ru-disp{font-size:14px;font-weight:700;text-align:right;}
+  .ru-disp{font-size:18px;font-weight:700;text-align:right;}
   .ru-disp-on{color:#fbbf24;}
   .ru-disp-off{color:#f87171;}
   .ru-miss{color:#ef4444;font-weight:800;}
@@ -275,5 +275,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.8 loaded — taller, bigger-text cards for readability. Standalone; not part of the Walser Recon bundle.');
+log('v0.9 loaded — large, high-readability cards. Standalone; not part of the Walser Recon bundle.');
 })();
