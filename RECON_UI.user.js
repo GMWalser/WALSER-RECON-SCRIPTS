@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.9
+// @version      0.10
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -135,6 +135,7 @@ function copyText(text, el) {
 // every pass (always fresh) and never cache.
 // ---------------------------------------------------------------------------
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function commas(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
 function fillCard(card, d) {
   card.className = 'ru-card' + (d.priority ? ' ru-prio-' + d.priority : '');
@@ -151,8 +152,12 @@ function fillCard(card, d) {
     ? '<span class="ru-vin" data-vin="' + escHtml(d.vin) + '" title="Click to copy VIN">' + escHtml(d.vin) + '</span>'
     : '<span class="ru-miss">no VIN</span>';
   const inv = d.inv ? '<span class="ru-inv">' + escHtml(d.inv) + '</span>' : '';
-  const ro = d.dmsRo ? '<span class="ru-ro">RO# ' + escHtml(d.dmsRo) + '</span>' : '<span class="ru-ro ru-ro-no">no RO#</span>';
-  const mi = d.mileage ? '<span class="ru-mi">' + escHtml(d.mileage) + ' mi</span>' : '';
+  // RO# is the big primary (that's what Parts works from)
+  const roBig = d.dmsRo
+    ? '<span class="ru-ro-big"><span class="ru-lbl">RO#</span> ' + escHtml(d.dmsRo) + '</span>'
+    : '<span class="ru-ro-big ru-ro-no"><span class="ru-lbl">RO#</span> —</span>';
+  const stock = d.stock ? '<span class="ru-stock"><span class="ru-lbl">Stock</span> ' + escHtml(d.stock) + '</span>' : '';
+  const mi = d.mileage ? '<span class="ru-mi">' + escHtml(commas(d.mileage)) + ' mi</span>' : '';
   const stage = d.stage ? '<span class="ru-stage">' + escHtml(d.stage) + '</span>' : '';
   const cycCls = d.cycleStatus === 'crit' ? ' ru-time-crit' : d.cycleStatus === 'warn' ? ' ru-time-warn' : '';
   const cyc = d.deptTime
@@ -166,9 +171,9 @@ function fillCard(card, d) {
   card.innerHTML =
     photo +
     '<div class="ru-body">' +
-      '<div class="ru-line"><span class="ru-stock">' + escHtml(d.stock || '—') + '</span>' +
-        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + tag + parts + '</div>' +
-      '<div class="ru-line">' + vin + inv + ro + mi + '</div>' +
+      '<div class="ru-line">' + roBig +
+        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + mi + tag + parts + '</div>' +
+      '<div class="ru-line">' + stock + vin + inv + '</div>' +
       '<div class="ru-line">' + stage + cyc + date + '</div>' +
     '</div>' +
     '<div class="ru-right">' + disp + '</div>';
@@ -225,17 +230,18 @@ GM_addStyle(`
   .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:13px;color:#64748b;background:#111827;}
   .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:7px;}
   .ru-line{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0;}
-  .ru-stock{font-size:26px;font-weight:800;letter-spacing:.4px;color:#fff;}
+  .ru-ro-big{font-size:26px;font-weight:800;letter-spacing:.4px;color:#fff;}
+  .ru-ro-big.ru-ro-no{color:#f87171;}
+  .ru-lbl{font-size:12px;font-weight:700;color:#64748b;letter-spacing:.5px;text-transform:uppercase;}
   .ru-veh{font-size:20px;color:#cbd5e1;}
   .ru-tag2{font-size:14px;font-weight:800;letter-spacing:.3px;color:#e2e8f0;background:#1e293b;border:1px solid #475569;border-radius:6px;padding:2px 10px;}
   .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px;letter-spacing:.3px;color:#93c5fd;
-    cursor:pointer;border-bottom:1px dashed rgba(147,197,253,.55);user-select:all;}
+    cursor:pointer;border-bottom:1px dashed rgba(147,197,253,.55);}
   .ru-vin:hover{color:#bfdbfe;}
   .ru-copied{color:#4ade80 !important;border-bottom-color:#4ade80 !important;}
+  .ru-stock{font-size:16px;color:#cbd5e1;font-weight:700;}
   .ru-inv{font-size:16px;color:#64748b;}
-  .ru-ro{font-size:16px;color:#94a3b8;}
-  .ru-ro-no{color:#f87171;}
-  .ru-mi{font-size:16px;color:#64748b;}
+  .ru-mi{font-size:16px;color:#94a3b8;}
   .ru-stage{font-size:18px;color:#cbd5e1;}
   .ru-parts{font-size:14px;font-weight:800;padding:3px 10px;border-radius:20px;letter-spacing:.2px;}
   .ru-parts-g{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid #22c55e;}
@@ -275,5 +281,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.9 loaded — large, high-readability cards. Standalone; not part of the Walser Recon bundle.');
+log('v0.10 loaded — RO# primary, stock moved down, mileage after vehicle. Standalone; not part of the Walser Recon bundle.');
 })();
