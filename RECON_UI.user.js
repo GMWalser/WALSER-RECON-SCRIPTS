@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.5
+// @version      0.6
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Phase 0: reads each bucket row into a clean data model and shows a verification card below the row so we can confirm every read before replacing the layout.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -308,10 +308,12 @@ function scan() {
 
 // ---------------------------------------------------------------------------
 GM_addStyle(`
-  .ru-taken{min-height:0 !important;height:auto !important;max-height:none !important;
+  .ru-taken{display:block !important;width:100% !important;min-height:0 !important;height:auto !important;
+    max-height:none !important;flex:1 1 100% !important;
     padding:0 !important;margin:0 !important;border:0 !important;background:none !important;box-shadow:none !important;}
-  .ru-card{display:flex;align-items:center;gap:10px;font-family:"Segoe UI",system-ui,sans-serif;
-    margin:0 0 4px 0;padding:4px 10px;border:1px solid #334155;border-left:5px solid #475569;
+  .ru-card{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;
+    font-family:"Segoe UI",system-ui,sans-serif;
+    margin:0 0 4px 0;padding:5px 14px;border:1px solid #334155;border-left:5px solid #475569;
     border-radius:8px;background:#0b1220;color:#e2e8f0;box-shadow:0 1px 5px rgba(0,0,0,.3);}
   .ru-prio-red{border-left-color:#ef4444;background:linear-gradient(90deg,rgba(239,68,68,.16),#0b1220 220px);}
   .ru-prio-orange{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.16),#0b1220 220px);}
@@ -366,5 +368,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.5 loaded — compact takeover card (native row hidden; toggle back to native RV in the menu). Standalone; not part of the Walser Recon bundle.');
+log('v0.6 loaded — full-width takeover card. Standalone; not part of the Walser Recon bundle.');
 })();
