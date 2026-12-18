@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.11
+// @version      0.12
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -130,53 +130,53 @@ function copyText(text, el) {
 }
 
 // --- Editable estimate date -------------------------------------------------
-// RV's date is a native Rails form (work_order_action=change_estimate_date) with
-// its CSRF token already inside. We set the native input and submit RV's own
-// form — the exact native path — which reloads the page with the new date.
-// The estimate_time inputs are left untouched, so only the date changes.
-function mdyToIso(s) { const m = (s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0') : ''; }
-function isoToMdy(s) { const m = (s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[2] + '/' + m[3] + '/' + m[1] : ''; }
+// Reuse RV's OWN date field + calendar: on click we move RV's native date form
+// (its datepicker and CSRF token intact) into our card. The user picks a date in
+// RV's own pop-up calendar, and RV's own form submits (change_estimate_date),
+// reloading with the new date. Time inputs ride along unchanged. On cancel we
+// move the form back where it was.
+function findLink(wo) { return Array.from(document.querySelectorAll('a.work-order-link')).find(a => getWoId(a) === wo); }
 
-function saveDate(woId, mdy) {
-  const link = Array.from(document.querySelectorAll('a.work-order-link')).find(a => getWoId(a) === woId);
-  if (!link) { log('saveDate: row not found', woId); return; }
+function beginDateEdit(chip) {
+  if (chip.classList.contains('ru-editing')) return;
+  const wo = chip.getAttribute('data-wo') || '';
+  const cur = chip.getAttribute('data-val') || '';
+  const link = findLink(wo);
+  if (!link) { log('date: row not found', wo); return; }
   const desk = link.querySelector('.desktop') || link;            // never the mobile duplicate
-  const input = desk.querySelector('[name^="estimate_date-"]');
-  const form = input && input.closest('form');
-  if (!input || !form) { log('saveDate: date form not found', woId); return; }
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-  setter.call(input, mdy);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new Event('change', { bubbles: true }));
-  log('saving date', woId, '->', mdy);
-  form.submit();   // native RV POST; page reloads with the new date
-}
+  const dateInput = desk.querySelector('[name^="estimate_date-"]');
+  const form = dateInput && dateInput.closest('form');
+  if (!dateInput || !form) { log('date: native form not found', wo); return; }
 
-function beginDateEdit(el) {
-  const cur = el.getAttribute('data-val') || '';   // MM/DD/YYYY (may be '')
-  const wo = el.getAttribute('data-wo') || '';
-  const inp = document.createElement('input');
-  inp.type = 'date';
-  inp.className = 'ru-date-input';
-  const iso = mdyToIso(cur);
-  if (iso) inp.value = iso;
-  el.textContent = '';
-  el.appendChild(inp);
-  inp.focus();
-  try { inp.showPicker && inp.showPicker(); } catch (e) {}
+  // remember the form's home so we can put it back on cancel
+  const home = document.createComment('ru-dateform-home');
+  form.parentNode.insertBefore(home, form);
+
+  chip.classList.add('ru-editing');
+  chip.textContent = '';
+  chip.appendChild(form);
+  form.classList.add('ru-dateform');
+  const timeForm = form.querySelector('.time-form');
+  if (timeForm) timeForm.style.display = 'none';   // hide time, keep it in the form (unchanged on submit)
 
   let done = false;
-  const finish = (commit) => {
-    if (done) return; done = true;
-    if (commit && inp.value) {
-      const mdy = isoToMdy(inp.value);
-      if (mdy && mdy !== cur) { saveDate(wo, mdy); return; }   // reloads the page
-    }
-    el.textContent = cur || 'set date';   // revert
+  const restore = () => {
+    if (timeForm) timeForm.style.display = '';
+    form.classList.remove('ru-dateform');
+    if (home.parentNode) { home.parentNode.insertBefore(form, home); home.remove(); }
+    chip.classList.remove('ru-editing');
+    chip.textContent = cur || 'set date';
   };
-  inp.addEventListener('change', () => finish(true));
-  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') finish(true); else if (ev.key === 'Escape') finish(false); });
-  inp.addEventListener('blur', () => setTimeout(() => finish(false), 150));
+  const commit = () => { if (done) return; done = true; try { form.submit(); } catch (e) { log('date submit failed', e); restore(); } };
+
+  dateInput.addEventListener('change', commit, { once: true });
+  dateInput.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') commit();
+    else if (ev.key === 'Escape') { if (!done) { done = true; restore(); } }
+  });
+
+  dateInput.focus();
+  try { dateInput.click(); } catch (e) {}   // open RV's own datepicker
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ function renderCard(link) {
     card.id = IDP + 'card-' + (d.woId || Math.random().toString(36).slice(2));
     root.appendChild(card);
   }
-  if (card.querySelector('.ru-date-input')) return;   // date being edited — don't clobber it
+  if (card.querySelector('.ru-editing')) return;   // date being edited — don't clobber the native form
   fillCard(card, d);
 
   // take over the row: collapse the native box, hide native children, keep our card
@@ -306,7 +306,10 @@ GM_addStyle(`
   .ru-date{font-size:17px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
   .ru-date:hover{border-color:#38bdf8;color:#fff;}
   .ru-date-empty{color:#64748b;font-style:italic;}
-  .ru-date-input{font-size:16px;padding:1px 4px;border-radius:5px;border:1px solid #38bdf8;background:#0b1220;color:#e2e8f0;font-family:inherit;color-scheme:dark;}
+  .ru-date.ru-editing{padding:0;border:0;background:none;}
+  .ru-dateform{display:inline-flex !important;align-items:center;margin:0 !important;padding:0 !important;}
+  .ru-dateform .date-form{margin:0 !important;padding:0 !important;}
+  .ru-dateform input.estimate-date{font-size:16px;padding:3px 8px;border-radius:6px;border:1px solid #38bdf8;background:#0b1220;color:#e2e8f0;width:120px;text-align:center;}
   .ru-right{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;flex:none;}
   .ru-disp{font-size:18px;font-weight:700;text-align:right;}
   .ru-disp-on{color:#fbbf24;}
@@ -320,7 +323,7 @@ document.addEventListener('click', function (e) {
   const v = e.target.closest('.ru-vin');
   if (v) { e.preventDefault(); e.stopPropagation(); copyText(v.getAttribute('data-vin'), v); return; }
   const dt = e.target.closest('.ru-date');
-  if (dt && !dt.querySelector('.ru-date-input')) { e.preventDefault(); e.stopPropagation(); beginDateEdit(dt); return; }
+  if (dt && !dt.classList.contains('ru-editing')) { e.preventDefault(); e.stopPropagation(); beginDateEdit(dt); return; }
 }, true);
 
 scan();
@@ -338,5 +341,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.11 loaded — click-to-edit date (writes back through RV form). Standalone; not part of the Walser Recon bundle.');
+log('v0.12 loaded — date edit reuses RV native calendar (moves RV date form into the card). Standalone; not part of the Walser Recon bundle.');
 })();
