@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.14
+// @version      0.15
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -262,8 +262,54 @@ function renderCard(link) {
   });
 }
 
+// --- Find box ---------------------------------------------------------------
+// One floating input. Type an RO#, stock#, inv#, or VIN (space = AND) and rows
+// whose card.dataset.find doesn't match all terms get hidden. No new reads —
+// we match the exact data each card already carries.
+let findInput = null;
+
+function applyFilter() {
+  if (!findInput) return;
+  const terms = (findInput.value || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
+  let shown = 0, total = 0;
+  document.querySelectorAll('a.work-order-link').forEach(link => {
+    const root = rowRoot(link);
+    const card = root.querySelector(':scope > .ru-card');
+    if (!card) return;
+    total++;
+    const hay = card.dataset.find || '';
+    const show = !terms.length || terms.every(t => hay.indexOf(t) !== -1);
+    root.classList.toggle('ru-filtered-out', !show);
+    if (show) shown++;
+  });
+  const c = document.getElementById(IDP + 'findcount');
+  if (c) c.textContent = terms.length ? (shown + ' of ' + total) : '';
+}
+
+function ensureFindBar() {
+  if (document.getElementById(IDP + 'findbar')) { findInput = document.getElementById(IDP + 'find'); return; }
+  const bar = document.createElement('div');
+  bar.id = IDP + 'findbar';
+  bar.innerHTML =
+    '<input id="' + IDP + 'find" type="search" placeholder="Find by RO#, stock#, or VIN…" autocomplete="off">' +
+    '<span id="' + IDP + 'findcount" class="ru-findcount"></span>';
+  document.body.appendChild(bar);
+  findInput = bar.querySelector('#' + IDP + 'find');
+  findInput.addEventListener('input', applyFilter);
+  findInput.addEventListener('keydown', ev => { if (ev.key === 'Escape') { findInput.value = ''; applyFilter(); } });
+}
+
 function scan() {
+  if (GM_getValue('ru_hidden', false)) {                      // native RV on -> no find box, no filter
+    document.querySelectorAll('a.work-order-link').forEach(renderCard);
+    const bar = document.getElementById(IDP + 'findbar'); if (bar) bar.style.display = 'none';
+    document.querySelectorAll('.ru-filtered-out').forEach(r => r.classList.remove('ru-filtered-out'));
+    return;
+  }
+  ensureFindBar();
+  const bar = document.getElementById(IDP + 'findbar'); if (bar) bar.style.display = '';
   document.querySelectorAll('a.work-order-link').forEach(renderCard);
+  applyFilter();                                              // re-apply after re-render
 }
 
 // ---------------------------------------------------------------------------
@@ -317,6 +363,15 @@ GM_addStyle(`
   .ru-disp-on{color:#fbbf24;}
   .ru-disp-off{color:#f87171;}
   .ru-miss{color:#ef4444;font-weight:800;}
+  #${IDP}findbar{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;
+    display:flex;align-items:center;gap:12px;background:#0b1220;border:1px solid #38bdf8;border-radius:11px;
+    padding:9px 16px;box-shadow:0 5px 22px rgba(0,0,0,.55);font-family:"Segoe UI",system-ui,sans-serif;}
+  #${IDP}findbar input{font-size:18px;padding:8px 14px;width:360px;border-radius:8px;border:1px solid #334155;
+    background:#111827;color:#e2e8f0;outline:none;}
+  #${IDP}findbar input::placeholder{color:#64748b;}
+  #${IDP}findbar input:focus{border-color:#38bdf8;}
+  .ru-findcount{font-size:16px;color:#38bdf8;font-weight:800;min-width:66px;text-align:center;}
+  .ru-filtered-out{display:none !important;}
 `);
 
 // VIN click-to-copy (lives in our card — not inside the RV link — so no navigation)
@@ -343,5 +398,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.14 loaded — date edit: nuke all moved-form bits, show only the date input. Standalone; not part of the Walser Recon bundle.');
+log('v0.15 loaded — added floating find box (RO#/stock#/VIN). Standalone; not part of the Walser Recon bundle.');
 })();
