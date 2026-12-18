@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.33
+// @version      0.34
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -289,9 +289,13 @@ function openTekion(ro) {
 // lookups, open PartsTech, and open Tekion — the exact flow we already have.
 function openFilters(wo) {
   if (!wo) return;
-  // identical to Picked Up Filter Order: open the edit page with the hash and
-  // let the installed scripts tick filters, open PartsTech, open Tekion.
-  window.open('https://app.reconvision.com/work_orders/' + wo + '/edit#pu_filters=1', '_blank');
+  // Open the edit page with the #pu_filters=1 hash; the installed Picked Up
+  // Filter Order (+ Pre-Loader) then tick filters, open PartsTech, open Tekion.
+  // RECON_UI runs with @grant, so plain window.open is sandboxed/blocked here —
+  // GM_openInTab is the reliable opener for a granted script.
+  const url = 'https://app.reconvision.com/work_orders/' + wo + '/edit#pu_filters=1';
+  try { if (typeof GM_openInTab === 'function') { GM_openInTab(url, { active: true, insert: true }); return; } } catch (e) {}
+  window.open(url, '_blank');
 }
 
 // Dispatch / assign: click RV's own dispatch control to open its real
@@ -703,8 +707,8 @@ GM_addStyle(`
   .ru-prio-low{border-left-color:#64748b;}
   .ru-filtersbtn{align-self:center;height:92px;writing-mode:vertical-rl;text-orientation:upright;display:flex;
     align-items:center;justify-content:center;flex:none;width:22px;padding:0;margin-right:-18px;
-    letter-spacing:1px;border:1.5px solid #5c7aa0;border-radius:7px;cursor:pointer;
-    background:transparent;color:#8aa6c6;font-weight:800;font-size:12px;
+    letter-spacing:0;line-height:1.05;overflow:hidden;border:1.5px solid #5c7aa0;border-radius:7px;cursor:pointer;
+    background:transparent;color:#8aa6c6;font-weight:800;font-size:11px;
     font-family:"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s,color .12s,border-color .12s;}
   .ru-filtersbtn:hover{background:rgba(92,122,160,.16);}
   .ru-filtersbtn-on{background:#3e5c80;color:#dbe4f0;border-color:#3e5c80;}   /* filters ordered -> solid fill */
@@ -832,5 +836,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.33 loaded — Filters button sized to photo, gated to non-euro stage 1/2 cars, opens via window.open like the original. Standalone; not part of the Walser Recon bundle.');
+log('v0.34 loaded — Filters opens via GM_openInTab (window.open is sandboxed under @grant); letters shrunk to fit. Standalone; not part of the Walser Recon bundle.');
 })();
