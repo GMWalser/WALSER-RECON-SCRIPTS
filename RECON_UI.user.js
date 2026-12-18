@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.29
+// @version      0.30
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -269,6 +269,16 @@ function openTekion(ro) {
       window.open(url, '_blank');                       // click-initiated, so not pop-up-blocked
     }
   }, 500);
+}
+
+// Filters: open the RO's edit page with #pu_filters=1. The installed Picked Up
+// Filter Order + Pre-Loader scripts see that hash and auto-tick the filter
+// lookups, open PartsTech, and open Tekion — the exact flow we already have.
+function openFilters(wo) {
+  if (!wo) return;
+  const url = 'https://app.reconvision.com/work_orders/' + wo + '/edit#pu_filters=1';
+  try { if (typeof GM_openInTab === 'function') { GM_openInTab(url, { active: true, insert: true }); return; } } catch (e) {}
+  window.open(url, '_blank');   // click-initiated, so not pop-up-blocked
 }
 
 // Dispatch / assign: click RV's own dispatch control to open its real
@@ -555,7 +565,12 @@ function fillCard(card, d) {
     ? '<span class="ru-disp ru-disp-on ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to change dispatch">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
     : '<span class="ru-disp ru-disp-off ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to dispatch">Not dispatched</span>';
 
+  const filtersBtn = d.woId
+    ? '<button type="button" class="ru-filtersbtn" data-wo="' + escHtml(d.woId) + '" title="Open RO in RV + Tekion and look up filters in PartsTech">🔧 FILTERS</button>'
+    : '';
+
   card.innerHTML =
+    filtersBtn +
     photo +
     '<div class="ru-body">' +
       '<div class="ru-line">' + roBig +
@@ -673,6 +688,11 @@ GM_addStyle(`
   .ru-prio-high{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.16),#0b1220 300px);}
   .ru-prio-medium{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.13),#0b1220 300px);}
   .ru-prio-low{border-left-color:#64748b;}
+  .ru-filtersbtn{align-self:stretch;writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center;
+    min-width:34px;padding:10px 3px;border-radius:8px;cursor:pointer;flex:none;letter-spacing:2px;
+    background:#0f766e;color:#ccfbf1;border:1px solid #14b8a6;font-weight:800;font-size:13px;
+    font-family:"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s,border-color .12s;}
+  .ru-filtersbtn:hover{background:#115e59;color:#fff;border-color:#2dd4bf;}
   .ru-photo{height:92px;width:124px;object-fit:cover;border-radius:7px;border:1px solid #334155;flex:none;}
   .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:13px;color:#64748b;background:#111827;}
   .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:7px;}
@@ -749,6 +769,8 @@ document.addEventListener('click', function (e) {
   if (v) { e.preventDefault(); e.stopPropagation(); copyText(v.getAttribute('data-vin'), v); return; }
   const dt = e.target.closest('.ru-date');
   if (dt && !dt.classList.contains('ru-editing')) { e.preventDefault(); e.stopPropagation(); beginDateEdit(dt); return; }
+  const fb = e.target.closest('.ru-filtersbtn');
+  if (fb) { e.preventDefault(); e.stopPropagation(); openFilters(fb.getAttribute('data-wo')); return; }
   const qme = e.target.closest('.ru-qa-me');
   if (qme) { e.preventDefault(); e.stopPropagation(); quickAssign(qme.getAttribute('data-wo'), 'me', qme, e.altKey); return; }
   const qun = e.target.closest('.ru-qa-un');
@@ -796,5 +818,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.29 loaded — filters-ordered now a glowing halo on the Notes button (no badge). Standalone; not part of the Walser Recon bundle.');
+log('v0.30 loaded — vertical Filters button on each card opens the RO edit page with #pu_filters=1 (drives PartsTech + Tekion). Standalone; not part of the Walser Recon bundle.');
 })();
