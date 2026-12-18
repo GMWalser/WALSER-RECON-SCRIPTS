@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.10
+// @version      0.11
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -129,6 +129,56 @@ function copyText(text, el) {
   try { navigator.clipboard.writeText(text).then(done).catch(fallback); } catch (e) { fallback(); }
 }
 
+// --- Editable estimate date -------------------------------------------------
+// RV's date is a native Rails form (work_order_action=change_estimate_date) with
+// its CSRF token already inside. We set the native input and submit RV's own
+// form — the exact native path — which reloads the page with the new date.
+// The estimate_time inputs are left untouched, so only the date changes.
+function mdyToIso(s) { const m = (s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0') : ''; }
+function isoToMdy(s) { const m = (s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[2] + '/' + m[3] + '/' + m[1] : ''; }
+
+function saveDate(woId, mdy) {
+  const link = Array.from(document.querySelectorAll('a.work-order-link')).find(a => getWoId(a) === woId);
+  if (!link) { log('saveDate: row not found', woId); return; }
+  const desk = link.querySelector('.desktop') || link;            // never the mobile duplicate
+  const input = desk.querySelector('[name^="estimate_date-"]');
+  const form = input && input.closest('form');
+  if (!input || !form) { log('saveDate: date form not found', woId); return; }
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  setter.call(input, mdy);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  log('saving date', woId, '->', mdy);
+  form.submit();   // native RV POST; page reloads with the new date
+}
+
+function beginDateEdit(el) {
+  const cur = el.getAttribute('data-val') || '';   // MM/DD/YYYY (may be '')
+  const wo = el.getAttribute('data-wo') || '';
+  const inp = document.createElement('input');
+  inp.type = 'date';
+  inp.className = 'ru-date-input';
+  const iso = mdyToIso(cur);
+  if (iso) inp.value = iso;
+  el.textContent = '';
+  el.appendChild(inp);
+  inp.focus();
+  try { inp.showPicker && inp.showPicker(); } catch (e) {}
+
+  let done = false;
+  const finish = (commit) => {
+    if (done) return; done = true;
+    if (commit && inp.value) {
+      const mdy = isoToMdy(inp.value);
+      if (mdy && mdy !== cur) { saveDate(wo, mdy); return; }   // reloads the page
+    }
+    el.textContent = cur || 'set date';   // revert
+  };
+  inp.addEventListener('change', () => finish(true));
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') finish(true); else if (ev.key === 'Escape') finish(false); });
+  inp.addEventListener('blur', () => setTimeout(() => finish(false), 150));
+}
+
 // ---------------------------------------------------------------------------
 // RENDER LAYER — compact full-width card that takes over the native row.
 // Reads work on hidden elements (textContent / input.value), so we re-read
@@ -163,7 +213,9 @@ function fillCard(card, d) {
   const cyc = d.deptTime
     ? '<span class="ru-time' + cycCls + '"><b>' + escHtml(d.deptTime) + '</b> days in bucket · <b>' + escHtml(d.reconTime) + '</b> at recon</span>'
     : '';
-  const date = d.estDate ? '<span class="ru-date">' + escHtml(d.estDate) + '</span>' : '';
+  const date = d.estDate
+    ? '<span class="ru-date" data-wo="' + escHtml(d.woId) + '" data-val="' + escHtml(d.estDate) + '" title="Click to change date">' + escHtml(d.estDate) + '</span>'
+    : '<span class="ru-date ru-date-empty" data-wo="' + escHtml(d.woId) + '" data-val="" title="Click to set date">set date</span>';
   const disp = d.dispatched
     ? '<span class="ru-disp ru-disp-on">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
     : '<span class="ru-disp ru-disp-off">Not dispatched</span>';
@@ -199,6 +251,7 @@ function renderCard(link) {
     card.id = IDP + 'card-' + (d.woId || Math.random().toString(36).slice(2));
     root.appendChild(card);
   }
+  if (card.querySelector('.ru-date-input')) return;   // date being edited — don't clobber it
   fillCard(card, d);
 
   // take over the row: collapse the native box, hide native children, keep our card
@@ -250,7 +303,10 @@ GM_addStyle(`
   .ru-time b{color:#e2e8f0;}
   .ru-time-warn,.ru-time-warn b{color:#fbbf24;}
   .ru-time-crit,.ru-time-crit b{color:#f87171;}
-  .ru-date{font-size:17px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;}
+  .ru-date{font-size:17px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
+  .ru-date:hover{border-color:#38bdf8;color:#fff;}
+  .ru-date-empty{color:#64748b;font-style:italic;}
+  .ru-date-input{font-size:16px;padding:1px 4px;border-radius:5px;border:1px solid #38bdf8;background:#0b1220;color:#e2e8f0;font-family:inherit;color-scheme:dark;}
   .ru-right{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;flex:none;}
   .ru-disp{font-size:18px;font-weight:700;text-align:right;}
   .ru-disp-on{color:#fbbf24;}
@@ -260,10 +316,11 @@ GM_addStyle(`
 
 // VIN click-to-copy (lives in our card — not inside the RV link — so no navigation)
 document.addEventListener('click', function (e) {
-  const v = e.target && e.target.closest ? e.target.closest('.ru-vin') : null;
-  if (!v) return;
-  e.preventDefault(); e.stopPropagation();
-  copyText(v.getAttribute('data-vin'), v);
+  if (!e.target || !e.target.closest) return;
+  const v = e.target.closest('.ru-vin');
+  if (v) { e.preventDefault(); e.stopPropagation(); copyText(v.getAttribute('data-vin'), v); return; }
+  const dt = e.target.closest('.ru-date');
+  if (dt && !dt.querySelector('.ru-date-input')) { e.preventDefault(); e.stopPropagation(); beginDateEdit(dt); return; }
 }, true);
 
 scan();
@@ -281,5 +338,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.10 loaded — RO# primary, stock moved down, mileage after vehicle. Standalone; not part of the Walser Recon bundle.');
+log('v0.11 loaded — click-to-edit date (writes back through RV form). Standalone; not part of the Walser Recon bundle.');
 })();
