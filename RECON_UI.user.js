@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.25
+// @version      0.26
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -364,6 +364,59 @@ async function quickAssign(wo, mode, btn, forceAsk) {
   finally { setTimeout(() => { if (btn) btn.disabled = false; }, 2500); }
 }
 
+// --- Notes: hover to preview, click to open RV's notes modal ----------------
+// Ported from RV Quick Assign. Hover fetches /work_orders/{id}/get_comments
+// (same request RV makes) and shows just the notes text; click opens the full
+// native notes modal. Cached 30s.
+const NOTE_CACHE = {};
+let noteTip = null, noteHoverT = 0, noteHideT = 0, noteCurWo = '';
+function notesTip() {
+  if (noteTip && noteTip.isConnected) return noteTip;
+  noteTip = document.createElement('div');
+  noteTip.id = IDP + 'notes-tip';
+  noteTip.className = 'ru-notes-tip';
+  noteTip.addEventListener('mouseenter', () => clearTimeout(noteHideT));
+  noteTip.addEventListener('mouseleave', () => { noteHideT = setTimeout(hideNoteTip, 250); });
+  document.body.appendChild(noteTip);
+  return noteTip;
+}
+function hideNoteTip() { if (noteTip) noteTip.style.display = 'none'; noteCurWo = ''; }
+function placeNoteTip(anchor) {
+  const r = anchor.getBoundingClientRect(), t = notesTip();
+  t.style.display = 'block';
+  const w = t.offsetWidth, h = t.offsetHeight;
+  let x = r.right + 8, y = r.top - 4;
+  if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 8);
+  if (y + h > innerHeight - 8) y = Math.max(8, innerHeight - h - 8);
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+function notesFromModal(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const root = doc.querySelector('.modal-body') || doc.body;
+  root.querySelectorAll('form, textarea, input, select, button, script, style, .modal-header, .modal-footer').forEach(e => e.remove());
+  root.querySelectorAll('div, p, li, tr, br, h1, h2, h3, h4, h5, h6').forEach(e => e.after(doc.createTextNode('\n')));
+  const lines = root.textContent.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return lines.filter((l, i) => l !== lines[i - 1]).join('\n');
+}
+async function loadNotes(wo) {
+  const c = NOTE_CACHE[wo];
+  if (c && Date.now() - c.at < 30000) return c.text;
+  const r = await fetch('/work_orders/' + wo + '/get_comments', { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+  if (!r.ok) throw new Error('RV answered ' + r.status);
+  const j = await r.json();
+  const text = notesFromModal(j.modal || '') || '(no notes)';
+  NOTE_CACHE[wo] = { at: Date.now(), text };
+  return text;
+}
+function openNotes(wo) {
+  const link = findLink(wo);
+  if (!link) { log('notes: row not found', wo); return; }
+  const desk = link.querySelector('.desktop') || link;
+  const btn = desk.querySelector('.info-bar__notes-button') || desk.querySelector('[data-target="#notesmodal"]');
+  if (btn) { delete NOTE_CACHE[wo]; btn.click(); }   // open RV's full notes modal; drop stale cache
+  else log('notes: native button not found', wo);
+}
+
 // --- Editable estimate date -------------------------------------------------
 // Reuse RV's OWN date field + calendar: on click we move RV's native date form
 // (its datepicker and CSRF token intact) into our card. The user picks a date in
@@ -457,6 +510,9 @@ function fillCard(card, d) {
   const date = d.estDate
     ? '<span class="ru-date" data-wo="' + escHtml(d.woId) + '" data-val="' + escHtml(d.estDate) + '" title="Click to change date">' + escHtml(d.estDate) + '</span>'
     : '<span class="ru-date ru-date-empty" data-wo="' + escHtml(d.woId) + '" data-val="" title="Click to set date">set date</span>';
+  const notes = d.woId
+    ? '<span class="ru-notes" data-wo="' + escHtml(d.woId) + '" title="Hover to preview notes · click to open">📝 Notes</span>'
+    : '';
   const disp = d.dispatched
     ? '<span class="ru-disp ru-disp-on ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to change dispatch">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
     : '<span class="ru-disp ru-disp-off ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to dispatch">Not dispatched</span>';
@@ -467,7 +523,7 @@ function fillCard(card, d) {
       '<div class="ru-line">' + roBig +
         '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + mi + tag + parts + '</div>' +
       '<div class="ru-line">' + stock + vin + inv + '</div>' +
-      '<div class="ru-line">' + stage + cyc + date + '</div>' +
+      '<div class="ru-line">' + stage + cyc + date + notes + '</div>' +
     '</div>' +
     '<div class="ru-right">' + disp +
       '<div class="ru-qa-row">' +
@@ -621,6 +677,11 @@ GM_addStyle(`
     border:1px solid #475569;background:#1e293b;color:#cbd5e1;transition:border-color .12s,color .12s,background .12s;}
   .ru-qa:hover{border-color:#38bdf8;color:#fff;background:#223047;}
   .ru-qa:disabled{background:#334155;border-color:#475569;color:#94a3b8;cursor:wait;}
+  .ru-notes{font-size:15px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
+  .ru-notes:hover{border-color:#38bdf8;color:#fff;}
+  .ru-notes-tip{position:fixed;z-index:2147483645;max-width:440px;min-width:200px;max-height:340px;overflow:auto;
+    background:#111827;color:#f3f4f6;border:1px solid #475569;border-radius:8px;padding:8px 10px;
+    font:13px/1.45 "Segoe UI",Arial,sans-serif;white-space:pre-wrap;box-shadow:0 6px 24px rgba(0,0,0,.55);display:none;}
   .ru-miss{color:#ef4444;font-weight:800;}
   #${IDP}findbar{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;
     margin:0 0 12px 0;padding:10px 16px;background:#0b1220;border:1px solid #38bdf8;border-radius:11px;
@@ -648,6 +709,30 @@ document.addEventListener('click', function (e) {
   if (qun) { e.preventDefault(); e.stopPropagation(); quickAssign(qun.getAttribute('data-wo'), 'unassign', qun); return; }
   const dp = e.target.closest('.ru-disp-link');
   if (dp) { e.preventDefault(); e.stopPropagation(); openDispatch(dp.getAttribute('data-wo')); return; }
+  const nt = e.target.closest('.ru-notes');
+  if (nt) { e.preventDefault(); e.stopPropagation(); hideNoteTip(); openNotes(nt.getAttribute('data-wo')); return; }
+}, true);
+
+// Hover a card's Notes chip -> preview its notes in a tooltip.
+document.addEventListener('mouseover', e => {
+  const n = e.target.closest && e.target.closest('.ru-notes');
+  if (!n) return;
+  const wo = n.getAttribute('data-wo'); if (!wo) return;
+  clearTimeout(noteHideT);
+  if (noteCurWo === wo) return;
+  clearTimeout(noteHoverT);
+  noteHoverT = setTimeout(async () => {
+    noteCurWo = wo; const t = notesTip();
+    t.textContent = 'Loading notes\u2026'; placeNoteTip(n);
+    try { const text = await loadNotes(wo); if (noteCurWo === wo) { t.textContent = text; placeNoteTip(n); } }
+    catch (err) { if (noteCurWo === wo) { t.textContent = 'Could not load notes (' + err.message + ')'; placeNoteTip(n); } }
+  }, 350);
+}, true);
+document.addEventListener('mouseout', e => {
+  const n = e.target.closest && e.target.closest('.ru-notes');
+  if (!n || (e.relatedTarget && n.contains(e.relatedTarget))) return;
+  clearTimeout(noteHoverT);
+  noteHideT = setTimeout(hideNoteTip, 250);
 }, true);
 
 scan();
@@ -665,5 +750,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.25 loaded — Me/unassign buttons now neutral slate (sky hover), no green/red. Standalone; not part of the Walser Recon bundle.');
+log('v0.26 loaded — added Notes chip (hover to preview, click to open). Standalone; not part of the Walser Recon bundle.');
 })();
