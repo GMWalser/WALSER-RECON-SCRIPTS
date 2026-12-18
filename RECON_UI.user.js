@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.19
+// @version      0.20
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -11,6 +11,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_openInTab
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -129,6 +130,17 @@ function copyText(text, el) {
   try { navigator.clipboard.writeText(text).then(done).catch(fallback); } catch (e) { fallback(); }
 }
 
+// Open an RO# in Tekion. The "Tekion RO Fulfillment Opener" script (installed
+// separately, @match app.tekioncloud.com/parts/*) auto-drives the search when
+// the page loads with #rv_ro=<RO#> in the hash — so we just open that URL.
+// Standalone: no shared GM storage with the Walser bundle needed.
+function openTekion(ro) {
+  if (!ro) return;
+  const url = 'https://app.tekioncloud.com/parts/ro-sales/parts-fulfillment#rv_ro=' + encodeURIComponent(ro);
+  try { if (typeof GM_openInTab === 'function') { GM_openInTab(url, { active: true, insert: true }); return; } } catch (e) {}
+  window.open(url, '_blank');   // click-initiated, so not pop-up-blocked
+}
+
 // --- Editable estimate date -------------------------------------------------
 // Reuse RV's OWN date field + calendar: on click we move RV's native date form
 // (its datepicker and CSRF token intact) into our card. The user picks a date in
@@ -210,7 +222,7 @@ function fillCard(card, d) {
   const inv = d.inv ? '<span class="ru-inv">' + escHtml(d.inv) + '</span>' : '';
   // RO# is the big primary (that's what Parts works from)
   const roBig = d.dmsRo
-    ? '<span class="ru-ro-big"><span class="ru-lbl">RO#</span> ' + escHtml(d.dmsRo) + '</span>'
+    ? '<span class="ru-ro-big ru-ro-link" data-ro="' + escHtml(d.dmsRo) + '" title="Click to open RO# ' + escHtml(d.dmsRo) + ' in Tekion"><span class="ru-lbl">RO#</span> ' + escHtml(d.dmsRo) + '</span>'
     : '<span class="ru-ro-big ru-ro-no"><span class="ru-lbl">RO#</span> —</span>';
   const stock = d.stock ? '<span class="ru-stock"><span class="ru-lbl">Stock</span> ' + escHtml(d.stock) + '</span>' : '';
   const mi = d.mileage ? '<span class="ru-mi">' + escHtml(commas(d.mileage)) + ' mi</span>' : '';
@@ -340,6 +352,8 @@ GM_addStyle(`
   .ru-line{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0;}
   .ru-ro-big{font-size:26px;font-weight:800;letter-spacing:.4px;color:#fff;}
   .ru-ro-big.ru-ro-no{color:#f87171;}
+  .ru-ro-link{cursor:pointer;}
+  .ru-ro-link:hover{color:#38bdf8;text-decoration:underline;}
   .ru-lbl{font-size:12px;font-weight:700;color:#64748b;letter-spacing:.5px;text-transform:uppercase;}
   .ru-veh{font-size:20px;color:#cbd5e1;}
   .ru-tag2{font-size:14px;font-weight:800;letter-spacing:.3px;color:#e2e8f0;background:#1e293b;border:1px solid #475569;border-radius:6px;padding:2px 10px;}
@@ -387,6 +401,8 @@ GM_addStyle(`
 // VIN click-to-copy (lives in our card — not inside the RV link — so no navigation)
 document.addEventListener('click', function (e) {
   if (!e.target || !e.target.closest) return;
+  const ro = e.target.closest('.ru-ro-link');
+  if (ro) { e.preventDefault(); e.stopPropagation(); openTekion(ro.getAttribute('data-ro')); return; }
   const v = e.target.closest('.ru-vin');
   if (v) { e.preventDefault(); e.stopPropagation(); copyText(v.getAttribute('data-vin'), v); return; }
   const dt = e.target.closest('.ru-date');
@@ -408,5 +424,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.19 loaded — last 8 of VIN is plain white bold. Standalone; not part of the Walser Recon bundle.');
+log('v0.20 loaded — click RO# to open it in Tekion (#rv_ro hash). Standalone; not part of the Walser Recon bundle.');
 })();
