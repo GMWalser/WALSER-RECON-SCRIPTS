@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.4
+// @version      0.5
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Phase 0: reads each bucket row into a clean data model and shows a verification card below the row so we can confirm every read before replacing the layout.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -103,12 +103,18 @@ function getDispatch(root) {
 // (to the right of / around it). Climb to the smallest ancestor that holds the whole row
 // (identified by containing an <img> or the "Cycle Time" label).
 function rowRoot(link) {
-  let el = link;
+  // nearest ancestor that holds the WHOLE single row (has the photo img or the
+  // "Cycle Time" label) — but never climb into a container that wraps >1 row.
+  let el = link.parentElement || link;
+  let best = el;
   for (let i = 0; i < 6 && el; i++) {
+    const links = el.querySelectorAll ? el.querySelectorAll('a.work-order-link').length : 0;
+    if (links > 1) break;            // climbed too far (multi-row); stop
+    best = el;
     if (el.querySelector && (el.querySelector('img') || /cycle\s*time/i.test(el.textContent || ''))) return el;
     el = el.parentElement;
   }
-  return link.parentElement || link;
+  return best;
 }
 
 function rgbHex(r, g, b) { return '#' + [r, g, b].map(x => ('0' + Math.round(x).toString(16)).slice(-2)).join(''); }
@@ -220,39 +226,67 @@ function extractRow(link) {
 // ---------------------------------------------------------------------------
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
-function renderCard(link) {
-  const d = extractRow(link);
-  if (!d.woId && !d.stock && !d.ymmRaw) return;   // row not rendered yet
+// Each row is read ONCE (while the native row is still visible), cached by woId,
+// then the native content is hidden and our compact card shown in its place.
+// Only the parts badge is re-read live each pass (another script injects it async).
+const CACHE = new Map();   // woId -> data
 
-  let card = link.nextElementSibling;
-  if (!card || !card.classList || !card.classList.contains('ru-card')) {
-    card = document.createElement('div');
-    card.id = IDP + 'card-' + (d.woId || Math.random().toString(36).slice(2));
-    link.insertAdjacentElement('afterend', card);
+function renderCard(link) {
+  const root = rowRoot(link);
+  const woId = getWoId(link);
+  const existing = root.querySelector(':scope > .ru-card');
+
+  if (GM_getValue('ru_hidden', false)) {   // Recon UI OFF -> restore native RV
+    if (existing) existing.remove();
+    root.classList.remove('ru-taken');
+    Array.from(root.children).forEach(ch => { if (ch.style && ch.style.display === 'none') ch.style.display = ''; });
+    return;
   }
+
+  let d = woId ? CACHE.get(woId) : null;
+  if (!d) {
+    d = extractRow(link);
+    if (!d.woId && !d.stock && !d.ymmRaw) return;   // not rendered yet
+    if (woId) CACHE.set(woId, d);
+  }
+  const parts = getParts(root);
+
+  let card = existing;
+  if (!card) {
+    card = document.createElement('div');
+    card.id = IDP + 'card-' + (woId || Math.random().toString(36).slice(2));
+    root.appendChild(card);
+  }
+  fillCard(card, d, parts);
+
+  // take over the row: collapse the native box and hide its native children
+  root.classList.add('ru-taken');
+  Array.from(root.children).forEach(ch => {
+    if (ch === card) return;
+    if (ch.style.display !== 'none') ch.style.display = 'none';
+  });
+}
+
+function fillCard(card, d, parts) {
   const prio = (d.priorityName || '').toLowerCase();   // red | orange | yellow | ''
   card.className = 'ru-card' + (prio ? ' ru-prio-' + prio : '');
-  // let find/filter target this card by the row's identifiers
   card.dataset.find = [d.stock, d.inv, d.vin, d.woId].filter(Boolean).join(' ').toUpperCase();
 
   const photo = d.photo
     ? '<img class="ru-photo" src="' + escHtml(d.photo) + '" alt="">'
     : '<div class="ru-photo ru-photo-none">no photo</div>';
-
   const vin = d.vin
     ? '<span class="ru-vin" data-vin="' + escHtml(d.vin) + '" title="Click to copy VIN">' + escHtml(d.vin) + '</span>'
     : '<span class="ru-miss">no VIN</span>';
-
-  const parts = d.parts
-    ? '<span class="ru-parts ' + (d.parts.green ? 'ru-parts-g' : 'ru-parts-r') + '">' + escHtml(d.parts.text) + '</span>'
+  const inv = d.inv ? '<span class="ru-inv">' + escHtml(d.inv) + '</span>' : '';
+  const stage = d.stage ? '<span class="ru-stage">' + escHtml(d.stage) + '</span>' : '';
+  const partsEl = parts
+    ? '<span class="ru-parts ' + (parts.green ? 'ru-parts-g' : 'ru-parts-r') + '">' + escHtml(parts.text) + '</span>'
     : '';
-
   const time = d.bucketTime
     ? '<span class="ru-time"><b>' + escHtml(d.bucketTime) + '</b> days in bucket · <b>' + escHtml(d.totalTime) + '</b> at recon</span>'
     : '';
-
   const date = d.estDate ? '<span class="ru-date">' + escHtml(d.estDate) + '</span>' : '';
-
   const disp = d.dispatched
     ? '<span class="ru-disp ru-disp-on">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
     : '<span class="ru-disp ru-disp-off">Not dispatched</span>';
@@ -261,52 +295,47 @@ function renderCard(link) {
     photo +
     '<div class="ru-body">' +
       '<div class="ru-line"><span class="ru-stock">' + escHtml(d.stock || '—') + '</span>' +
-        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span></div>' +
-      '<div class="ru-line">' + vin + (d.inv ? '<span class="ru-inv">' + escHtml(d.inv) + '</span>' : '') + '</div>' +
-      '<div class="ru-line"><span class="ru-stage">' + escHtml(d.stage || '') + '</span>' + parts + '</div>' +
+        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span>' + partsEl + '</div>' +
+      '<div class="ru-line">' + vin + inv + stage + '</div>' +
       '<div class="ru-line">' + time + date + '</div>' +
     '</div>' +
-    '<div class="ru-right"><span class="ru-tag">RECON UI</span>' + disp + '</div>';
+    '<div class="ru-right">' + disp + '</div>';
 }
 
 function scan() {
-  if (GM_getValue('ru_hidden', false)) return;
   document.querySelectorAll('a.work-order-link').forEach(renderCard);
-}
-
-function removeAll() {
-  document.querySelectorAll('.ru-card').forEach(c => c.remove());
 }
 
 // ---------------------------------------------------------------------------
 GM_addStyle(`
-  .ru-card{display:flex;align-items:stretch;gap:12px;font-family:"Segoe UI",system-ui,sans-serif;
-    margin:2px 0 10px 0;padding:8px 12px;border:1px solid #334155;border-left:6px solid #475569;
-    border-radius:10px;background:#0b1220;color:#e2e8f0;box-shadow:0 2px 10px rgba(0,0,0,.35);}
-  .ru-prio-red{border-left-color:#ef4444;background:linear-gradient(90deg,rgba(239,68,68,.14),#0b1220 220px);}
-  .ru-prio-orange{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.14),#0b1220 220px);}
-  .ru-prio-yellow{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.12),#0b1220 220px);}
-  .ru-photo{height:62px;width:88px;object-fit:cover;border-radius:6px;border:1px solid #334155;flex:none;align-self:center;}
-  .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:10px;color:#64748b;background:#111827;}
-  .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;}
-  .ru-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;}
-  .ru-stock{font-size:17px;font-weight:800;letter-spacing:.5px;color:#fff;}
-  .ru-veh{font-size:14px;color:#cbd5e1;}
-  .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;letter-spacing:.4px;color:#93c5fd;
+  .ru-taken{min-height:0 !important;height:auto !important;max-height:none !important;
+    padding:0 !important;margin:0 !important;border:0 !important;background:none !important;box-shadow:none !important;}
+  .ru-card{display:flex;align-items:center;gap:10px;font-family:"Segoe UI",system-ui,sans-serif;
+    margin:0 0 4px 0;padding:4px 10px;border:1px solid #334155;border-left:5px solid #475569;
+    border-radius:8px;background:#0b1220;color:#e2e8f0;box-shadow:0 1px 5px rgba(0,0,0,.3);}
+  .ru-prio-red{border-left-color:#ef4444;background:linear-gradient(90deg,rgba(239,68,68,.16),#0b1220 220px);}
+  .ru-prio-orange{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.16),#0b1220 220px);}
+  .ru-prio-yellow{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.13),#0b1220 220px);}
+  .ru-photo{height:44px;width:62px;object-fit:cover;border-radius:5px;border:1px solid #334155;flex:none;}
+  .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:9px;color:#64748b;background:#111827;}
+  .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;}
+  .ru-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
+  .ru-stock{font-size:15px;font-weight:800;letter-spacing:.4px;color:#fff;}
+  .ru-veh{font-size:13px;color:#cbd5e1;}
+  .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.3px;color:#93c5fd;
     cursor:pointer;border-bottom:1px dashed rgba(147,197,253,.55);user-select:all;}
   .ru-vin:hover{color:#bfdbfe;}
   .ru-copied{color:#4ade80 !important;border-bottom-color:#4ade80 !important;}
-  .ru-inv{font-size:12px;color:#64748b;}
-  .ru-stage{font-size:13px;color:#e2e8f0;}
-  .ru-parts{font-size:11px;font-weight:800;padding:2px 8px;border-radius:20px;letter-spacing:.3px;}
+  .ru-inv{font-size:11px;color:#64748b;}
+  .ru-stage{font-size:12px;color:#cbd5e1;}
+  .ru-parts{font-size:10px;font-weight:800;padding:1px 6px;border-radius:20px;letter-spacing:.2px;}
   .ru-parts-g{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid #22c55e;}
   .ru-parts-r{background:rgba(239,68,68,.16);color:#f87171;border:1px solid #ef4444;}
-  .ru-time{font-size:12px;color:#94a3b8;}
+  .ru-time{font-size:11px;color:#94a3b8;}
   .ru-time b{color:#e2e8f0;}
-  .ru-date{font-size:12px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:5px;padding:1px 7px;}
-  .ru-right{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;flex:none;gap:6px;}
-  .ru-tag{font-size:9px;font-weight:800;letter-spacing:.6px;color:#38bdf8;opacity:.7;}
-  .ru-disp{font-size:12px;font-weight:700;text-align:right;}
+  .ru-date{font-size:11px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:4px;padding:0 6px;}
+  .ru-right{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;flex:none;}
+  .ru-disp{font-size:11px;font-weight:700;text-align:right;}
   .ru-disp-on{color:#fbbf24;}
   .ru-disp-off{color:#f87171;}
   .ru-miss{color:#ef4444;font-weight:800;}
@@ -329,12 +358,13 @@ try {
     .observe(document.body, { childList: true, subtree: true });
 } catch (e) {}
 
-GM_registerMenuCommand('👁️ Recon UI: show / hide read-check cards', () => {
-  const hidden = !GM_getValue('ru_hidden', false);
-  GM_setValue('ru_hidden', hidden);
-  if (hidden) removeAll(); else scan();
-  log(hidden ? 'cards hidden' : 'cards shown');
+GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
+  const off = !GM_getValue('ru_hidden', false);
+  GM_setValue('ru_hidden', off);
+  CACHE.clear();   // re-read fresh next time the new layout is turned back on
+  scan();
+  log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.4 loaded — streamlined card (photo-first, priority color, VIN copy, parts badge). Standalone; not part of the Walser Recon bundle.');
+log('v0.5 loaded — compact takeover card (native row hidden; toggle back to native RV in the menu). Standalone; not part of the Walser Recon bundle.');
 })();
