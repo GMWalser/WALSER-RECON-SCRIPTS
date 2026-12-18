@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.31
+// @version      0.32
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -552,7 +552,7 @@ function fillCard(card, d) {
   const stage = d.stage ? '<span class="ru-stage">' + escHtml(d.stage) + '</span>' : '';
   const cycCls = d.cycleStatus === 'crit' ? ' ru-time-crit' : d.cycleStatus === 'warn' ? ' ru-time-warn' : '';
   const cyc = d.deptTime
-    ? '<span class="ru-time' + cycCls + '"><b>' + escHtml(d.deptTime) + '</b> days in bucket · <b>' + escHtml(d.reconTime) + '</b> at recon</span>'
+    ? '<span class="ru-cyc' + cycCls + '" title="days in bucket | days at recon"><b>' + escHtml(d.deptTime) + '</b> | <b>' + escHtml(d.reconTime) + '</b></span>'
     : '';
   const date = d.estDate
     ? '<span class="ru-date" data-wo="' + escHtml(d.woId) + '" data-val="' + escHtml(d.estDate) + '" title="Click to change date">' + escHtml(d.estDate) + '</span>'
@@ -690,12 +690,12 @@ GM_addStyle(`
   .ru-prio-low{border-left-color:#64748b;}
   .ru-filtersbtn{align-self:stretch;writing-mode:vertical-rl;text-orientation:upright;display:flex;
     align-items:center;justify-content:center;flex:none;width:22px;padding:6px 0;margin-right:-18px;
-    letter-spacing:1px;border:1.5px solid #38bdf8;border-radius:7px;cursor:pointer;
-    background:transparent;color:#38bdf8;font-weight:800;font-size:12px;
+    letter-spacing:1px;border:1.5px solid #5c7aa0;border-radius:7px;cursor:pointer;
+    background:transparent;color:#8aa6c6;font-weight:800;font-size:12px;
     font-family:"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s,color .12s,border-color .12s;}
-  .ru-filtersbtn:hover{background:rgba(56,189,248,.14);}
-  .ru-filtersbtn-on{background:#38bdf8;color:#0b1220;}           /* filters ordered -> solid fill */
-  .ru-filtersbtn-on:hover{background:#7dd3fc;}
+  .ru-filtersbtn:hover{background:rgba(92,122,160,.16);}
+  .ru-filtersbtn-on{background:#3e5c80;color:#dbe4f0;border-color:#3e5c80;}   /* filters ordered -> solid fill */
+  .ru-filtersbtn-on:hover{background:#486a94;}
   .ru-photo{height:92px;width:124px;object-fit:cover;border-radius:7px;border:1px solid #334155;flex:none;}
   .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:13px;color:#64748b;background:#111827;}
   .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:7px;}
@@ -719,8 +719,8 @@ GM_addStyle(`
   .ru-parts{font-size:14px;font-weight:800;padding:3px 10px;border-radius:20px;letter-spacing:.2px;}
   .ru-parts-g{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid #22c55e;}
   .ru-parts-r{background:rgba(239,68,68,.16);color:#f87171;border:1px solid #ef4444;}
-  .ru-time{font-size:17px;color:#94a3b8;}
-  .ru-time b{color:#e2e8f0;}
+  .ru-cyc{font-size:16px;color:#94a3b8;background:#111827;border:1px solid #334155;border-radius:20px;padding:2px 12px;}
+  .ru-cyc b{color:#e2e8f0;}
   .ru-time-warn,.ru-time-warn b{color:#fbbf24;}
   .ru-time-crit,.ru-time-crit b{color:#f87171;}
   .ru-date{font-size:17px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:6px;padding:2px 10px;cursor:pointer;}
@@ -819,5 +819,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.31 loaded — Filters button: vertical upright, thin, hollow blue outline, fills solid when filters ordered; flush to photo. Standalone; not part of the Walser Recon bundle.');
+log('v0.32 loaded — subdued Filters blue; cycle times now a numbers-only pill. Standalone; not part of the Walser Recon bundle.');
 })();
