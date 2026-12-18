@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.18
+// @version      0.19
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -346,9 +346,8 @@ GM_addStyle(`
   .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px;letter-spacing:.3px;color:#93c5fd;
     cursor:pointer;border-bottom:1px dashed rgba(147,197,253,.55);}
   .ru-vin:hover{color:#bfdbfe;}
-  .ru-vin8{color:#0b1220 !important;background:#fde047 !important;font-weight:800;border-radius:4px;padding:1px 5px;margin-left:1px;}
+  .ru-vin8{color:#fff !important;font-weight:800;}
   .ru-copied{color:#4ade80 !important;border-bottom-color:#4ade80 !important;}
-  .ru-copied .ru-vin8{color:#06240f !important;background:#4ade80 !important;}
   .ru-stock{font-size:16px;color:#cbd5e1;font-weight:700;}
   .ru-inv{font-size:16px;color:#64748b;}
   .ru-mi{font-size:16px;color:#94a3b8;}
@@ -409,5 +408,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.18 loaded — last-8 VIN highlight now solid marker style. Standalone; not part of the Walser Recon bundle.');
+log('v0.19 loaded — last 8 of VIN is plain white bold. Standalone; not part of the Walser Recon bundle.');
 })();
