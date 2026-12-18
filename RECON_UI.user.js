@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.2
+// @version      0.4
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Phase 0: reads each bucket row into a clean data model and shows a verification card below the row so we can confirm every read before replacing the layout.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -149,12 +149,8 @@ function getPhoto(root) {
   return img ? (img.currentSrc || img.src || '') : '';
 }
 function getCycle(root) {
-  let host = null;
-  for (const el of root.querySelectorAll('*')) {
-    if (/cycle\s*time/i.test(el.textContent || '')) host = el;   // last/innermost wins
-  }
-  const scope = host ? (host.closest('div') || host) : root;
-  const m = (scope.textContent || '').match(/(\d+(?:\.\d+)?)\s*\|\s*(\d+(?:\.\d+)?)/);
+  // "5.9 | 14.6" — the pipe + two decimals is unique on the row (parts badges use "/").
+  const m = (root.innerText || '').match(/(\d+\.\d+)\s*\|\s*(\d+\.\d+)/);
   return m ? { bucket: m[1], total: m[2] } : { bucket: '', total: '' };
 }
 function getDispatchedTo(root) {
@@ -173,6 +169,25 @@ function getDate(root) {
   }
   const m = (root.innerText || '').match(/\b(\d{1,2}\/\d{1,2}\/\d{4})\b/);
   return m ? m[1] : '';
+}
+
+// Reuse the parts badge another Walser script already injects (PARTS_ORDER_SCANNER
+// = .pos-flag-tag / SAFETY_INSPECTION_SCANNER = .safety-flag-tag). We just mirror it.
+function getParts(root) {
+  const tag = root.querySelector('.pos-flag-tag, .safety-flag-tag');
+  if (!tag) return null;
+  const t = (tag.textContent || '').trim();
+  if (!t) return null;
+  const green = (tag.classList.contains('pos-green') || /✓/.test(t)) && !/NOT\s*QUOTED/i.test(t);
+  return { text: t, green: green };
+}
+
+function copyText(text, el) {
+  const done = () => { if (el) { el.classList.add('ru-copied'); setTimeout(() => el.classList.remove('ru-copied'), 800); } };
+  const fallback = () => {
+    try { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done(); } catch (e) {}
+  };
+  try { navigator.clipboard.writeText(text).then(done).catch(fallback); } catch (e) { fallback(); }
 }
 
 function extractRow(link) {
@@ -194,6 +209,7 @@ function extractRow(link) {
     priorityName: prio.name, priorityHex: prio.hex,
     bucketTime: cyc.bucket, totalTime: cyc.total,
     photo: getPhoto(root), estDate: getDate(root),
+    parts: getParts(root),
   };
 }
 
@@ -202,14 +218,6 @@ function extractRow(link) {
 // Shows every field; green = read OK, red "—" = missing, so we can confirm the
 // data model is correct before we touch the real layout.
 // ---------------------------------------------------------------------------
-function cell(label, value, mono) {
-  const ok = value !== '' && value !== null && value !== undefined;
-  const v = ok ? String(value) : '—';
-  return '<div class="ru-f">'
-    + '<span class="ru-k">' + label + '</span>'
-    + '<span class="ru-v ' + (ok ? 'ru-ok' : 'ru-no') + (mono ? ' ru-mono' : '') + '">' + escHtml(v) + '</span>'
-    + '</div>';
-}
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 function renderCard(link) {
@@ -219,44 +227,46 @@ function renderCard(link) {
   let card = link.nextElementSibling;
   if (!card || !card.classList || !card.classList.contains('ru-card')) {
     card = document.createElement('div');
-    card.className = 'ru-card';
     card.id = IDP + 'card-' + (d.woId || Math.random().toString(36).slice(2));
     link.insertAdjacentElement('afterend', card);
   }
+  const prio = (d.priorityName || '').toLowerCase();   // red | orange | yellow | ''
+  card.className = 'ru-card' + (prio ? ' ru-prio-' + prio : '');
+  // let find/filter target this card by the row's identifiers
+  card.dataset.find = [d.stock, d.inv, d.vin, d.woId].filter(Boolean).join(' ').toUpperCase();
 
-  const dispBadge = '<span class="ru-badge ' + (d.dispatched ? 'ru-badge-g' : 'ru-badge-r') + '">'
-    + (d.dispatched ? 'DISPATCHED' : 'NOT DISPATCHED') + '</span>';
+  const photo = d.photo
+    ? '<img class="ru-photo" src="' + escHtml(d.photo) + '" alt="">'
+    : '<div class="ru-photo ru-photo-none">no photo</div>';
 
-  const prioSwatch = d.priorityHex
-    ? '<span class="ru-swatch" style="background:' + escHtml(d.priorityHex) + '"></span>'
-      + '<span class="ru-prio">' + escHtml(d.priorityName) + '</span>'
+  const vin = d.vin
+    ? '<span class="ru-vin" data-vin="' + escHtml(d.vin) + '" title="Click to copy VIN">' + escHtml(d.vin) + '</span>'
+    : '<span class="ru-miss">no VIN</span>';
+
+  const parts = d.parts
+    ? '<span class="ru-parts ' + (d.parts.green ? 'ru-parts-g' : 'ru-parts-r') + '">' + escHtml(d.parts.text) + '</span>'
     : '';
 
-  const photoCell = d.photo
-    ? '<div class="ru-f"><span class="ru-k">Photo</span>'
-      + '<img class="ru-thumb" src="' + escHtml(d.photo) + '" alt="photo"></div>'
-    : cell('Photo', '', false);
+  const time = d.bucketTime
+    ? '<span class="ru-time"><b>' + escHtml(d.bucketTime) + '</b> days in bucket · <b>' + escHtml(d.totalTime) + '</b> at recon</span>'
+    : '';
+
+  const date = d.estDate ? '<span class="ru-date">' + escHtml(d.estDate) + '</span>' : '';
+
+  const disp = d.dispatched
+    ? '<span class="ru-disp ru-disp-on">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
+    : '<span class="ru-disp ru-disp-off">Not dispatched</span>';
 
   card.innerHTML =
-    '<div class="ru-hd"><b>RECON UI</b> · read check · WO ' + escHtml(d.woId || '?')
-      + ' ' + prioSwatch + ' ' + dispBadge + '</div>'
-    + '<div class="ru-grid">'
-    + cell('Priority (bar color)', d.priorityName)
-    + cell('Dispatched to', d.dispatchedTo)
-    + cell('Time in bucket', d.bucketTime)
-    + cell('Time at recon (total)', d.totalTime)
-    + cell('Date', d.estDate, true)
-    + cell('Stock #', d.stock, true)
-    + cell('VIN', d.vin, true)
-    + cell('Inv #', d.inv, true)
-    + cell('Year', d.year)
-    + cell('Make', d.make)
-    + cell('Model', d.model)
-    + cell('Vehicle (raw)', d.ymmRaw)
-    + cell('Inspection stage', d.stage)
-    + cell('Stage #', d.stageNum)
-    + photoCell
-    + '</div>';
+    photo +
+    '<div class="ru-body">' +
+      '<div class="ru-line"><span class="ru-stock">' + escHtml(d.stock || '—') + '</span>' +
+        '<span class="ru-veh">' + escHtml(d.ymmRaw || '') + '</span></div>' +
+      '<div class="ru-line">' + vin + (d.inv ? '<span class="ru-inv">' + escHtml(d.inv) + '</span>' : '') + '</div>' +
+      '<div class="ru-line"><span class="ru-stage">' + escHtml(d.stage || '') + '</span>' + parts + '</div>' +
+      '<div class="ru-line">' + time + date + '</div>' +
+    '</div>' +
+    '<div class="ru-right"><span class="ru-tag">RECON UI</span>' + disp + '</div>';
 }
 
 function scan() {
@@ -270,25 +280,46 @@ function removeAll() {
 
 // ---------------------------------------------------------------------------
 GM_addStyle(`
-  .ru-card{font-family:"Segoe UI",system-ui,sans-serif;margin:2px 0 10px 0;padding:10px 14px;
-    border:1px solid #334155;border-left:4px solid #38bdf8;border-radius:10px;
-    background:#0b1220;color:#e2e8f0;box-shadow:0 2px 10px rgba(0,0,0,.35);}
-  .ru-hd{font-size:12px;letter-spacing:.3px;color:#94a3b8;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
-  .ru-hd b{color:#38bdf8;letter-spacing:.5px;}
-  .ru-badge{font-size:10px;font-weight:800;padding:2px 7px;border-radius:20px;letter-spacing:.4px;}
-  .ru-badge-g{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid #22c55e;}
-  .ru-badge-r{background:rgba(239,68,68,.16);color:#f87171;border:1px solid #ef4444;}
-  .ru-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 18px;}
-  .ru-f{display:flex;flex-direction:column;gap:1px;min-width:0;}
-  .ru-k{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#64748b;font-weight:700;}
-  .ru-v{font-size:14px;font-weight:600;overflow-wrap:anywhere;}
-  .ru-mono{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.3px;}
-  .ru-ok{color:#e2e8f0;}
-  .ru-no{color:#ef4444;font-weight:800;}
-  .ru-swatch{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid rgba(255,255,255,.4);vertical-align:middle;}
-  .ru-prio{font-size:10px;font-weight:800;letter-spacing:.5px;color:#cbd5e1;}
-  .ru-thumb{height:46px;width:auto;max-width:90px;border-radius:5px;border:1px solid #334155;object-fit:cover;margin-top:2px;}
+  .ru-card{display:flex;align-items:stretch;gap:12px;font-family:"Segoe UI",system-ui,sans-serif;
+    margin:2px 0 10px 0;padding:8px 12px;border:1px solid #334155;border-left:6px solid #475569;
+    border-radius:10px;background:#0b1220;color:#e2e8f0;box-shadow:0 2px 10px rgba(0,0,0,.35);}
+  .ru-prio-red{border-left-color:#ef4444;background:linear-gradient(90deg,rgba(239,68,68,.14),#0b1220 220px);}
+  .ru-prio-orange{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.14),#0b1220 220px);}
+  .ru-prio-yellow{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.12),#0b1220 220px);}
+  .ru-photo{height:62px;width:88px;object-fit:cover;border-radius:6px;border:1px solid #334155;flex:none;align-self:center;}
+  .ru-photo-none{display:flex;align-items:center;justify-content:center;font-size:10px;color:#64748b;background:#111827;}
+  .ru-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;}
+  .ru-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;}
+  .ru-stock{font-size:17px;font-weight:800;letter-spacing:.5px;color:#fff;}
+  .ru-veh{font-size:14px;color:#cbd5e1;}
+  .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;letter-spacing:.4px;color:#93c5fd;
+    cursor:pointer;border-bottom:1px dashed rgba(147,197,253,.55);user-select:all;}
+  .ru-vin:hover{color:#bfdbfe;}
+  .ru-copied{color:#4ade80 !important;border-bottom-color:#4ade80 !important;}
+  .ru-inv{font-size:12px;color:#64748b;}
+  .ru-stage{font-size:13px;color:#e2e8f0;}
+  .ru-parts{font-size:11px;font-weight:800;padding:2px 8px;border-radius:20px;letter-spacing:.3px;}
+  .ru-parts-g{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid #22c55e;}
+  .ru-parts-r{background:rgba(239,68,68,.16);color:#f87171;border:1px solid #ef4444;}
+  .ru-time{font-size:12px;color:#94a3b8;}
+  .ru-time b{color:#e2e8f0;}
+  .ru-date{font-size:12px;color:#cbd5e1;background:#111827;border:1px solid #334155;border-radius:5px;padding:1px 7px;}
+  .ru-right{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;flex:none;gap:6px;}
+  .ru-tag{font-size:9px;font-weight:800;letter-spacing:.6px;color:#38bdf8;opacity:.7;}
+  .ru-disp{font-size:12px;font-weight:700;text-align:right;}
+  .ru-disp-on{color:#fbbf24;}
+  .ru-disp-off{color:#f87171;}
+  .ru-miss{color:#ef4444;font-weight:800;}
 `);
+
+// VIN click-to-copy (the VIN lives in our card, a sibling after the RV link, so a
+// click never triggers RV navigation — we still stop propagation to be safe).
+document.addEventListener('click', function (e) {
+  const v = e.target && e.target.closest ? e.target.closest('.ru-vin') : null;
+  if (!v) return;
+  e.preventDefault(); e.stopPropagation();
+  copyText(v.getAttribute('data-vin'), v);
+}, true);
 
 scan();
 setInterval(scan, 2500);
@@ -305,5 +336,5 @@ GM_registerMenuCommand('👁️ Recon UI: show / hide read-check cards', () => {
   log(hidden ? 'cards hidden' : 'cards shown');
 });
 
-log('v0.1 loaded — Phase 0 read-check cards. Standalone; not part of the Walser Recon bundle.');
+log('v0.4 loaded — streamlined card (photo-first, priority color, VIN copy, parts badge). Standalone; not part of the Walser Recon bundle.');
 })();
