@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.13
+// @version      0.14
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -308,13 +308,10 @@ GM_addStyle(`
   .ru-date-empty{color:#64748b;font-style:italic;}
   .ru-date.ru-editing{padding:0;border:0;background:none;}
   .ru-dateform{display:inline-flex !important;align-items:center;margin:0 !important;padding:0 !important;}
-  .ru-dateform > *:not(.date-form){display:none !important;}            /* token/time/icons */
-  .ru-dateform i,.ru-dateform svg,.ru-dateform img{display:none !important;}
+  .ru-dateform *{display:none !important;}                               /* nuke everything... */
   .ru-dateform .date-form{display:inline-flex !important;align-items:center;margin:0 !important;padding:0 !important;}
-  .ru-dateform .date-form > *{margin:0 !important;}
-  .ru-dateform .date-form > span:not(.estimate-date){display:none !important;}
-  .ru-dateform .estimate-date{background:none !important;}
-  .ru-dateform input.estimate-date{font-size:16px;padding:3px 8px;border-radius:6px;border:1px solid #38bdf8;background:#0b1220 !important;color:#e2e8f0 !important;width:120px;text-align:center;}
+  .ru-dateform .estimate-date{display:inline-block !important;background:none !important;margin:0 !important;padding:0 !important;}
+  .ru-dateform input.estimate-date{display:inline-block !important;font-size:16px;padding:3px 8px;border-radius:6px;border:1px solid #38bdf8;background:#0b1220 !important;color:#e2e8f0 !important;width:120px;text-align:center;}  /* ...re-show only the date input */
   .ru-right{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;flex:none;}
   .ru-disp{font-size:18px;font-weight:700;text-align:right;}
   .ru-disp-on{color:#fbbf24;}
@@ -346,5 +343,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.13 loaded — date edit: hide stray form bits, show only RV date input. Standalone; not part of the Walser Recon bundle.');
+log('v0.14 loaded — date edit: nuke all moved-form bits, show only the date input. Standalone; not part of the Walser Recon bundle.');
 })();
