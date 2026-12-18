@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.16
+// @version      0.17
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -198,9 +198,15 @@ function fillCard(card, d) {
   const parts = d.parts
     ? '<span class="ru-parts ' + (d.parts.green ? 'ru-parts-g' : 'ru-parts-r') + '">' + escHtml(d.parts.text) + '</span>'
     : '';
-  const vin = d.vin
-    ? '<span class="ru-vin" data-vin="' + escHtml(d.vin) + '" title="Click to copy VIN">' + escHtml(d.vin) + '</span>'
-    : '<span class="ru-miss">no VIN</span>';
+  let vin;
+  if (d.vin) {
+    const last8 = d.vin.slice(-8);          // the 8 everyone reads/types
+    const front = d.vin.slice(0, -8);
+    vin = '<span class="ru-vin" data-vin="' + escHtml(d.vin) + '" title="Click to copy VIN">' +
+            escHtml(front) + '<b class="ru-vin8">' + escHtml(last8) + '</b></span>';
+  } else {
+    vin = '<span class="ru-miss">no VIN</span>';
+  }
   const inv = d.inv ? '<span class="ru-inv">' + escHtml(d.inv) + '</span>' : '';
   // RO# is the big primary (that's what Parts works from)
   const roBig = d.dmsRo
@@ -340,7 +346,9 @@ GM_addStyle(`
   .ru-vin{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px;letter-spacing:.3px;color:#93c5fd;
     cursor:pointer;border-bottom:1px dashed rgba(147,197,253,.55);}
   .ru-vin:hover{color:#bfdbfe;}
+  .ru-vin8{color:#fde047;font-weight:800;background:rgba(253,224,71,.16);border-radius:4px;padding:0 3px;}
   .ru-copied{color:#4ade80 !important;border-bottom-color:#4ade80 !important;}
+  .ru-copied .ru-vin8{color:#4ade80;background:rgba(74,222,128,.16);}
   .ru-stock{font-size:16px;color:#cbd5e1;font-weight:700;}
   .ru-inv{font-size:16px;color:#64748b;}
   .ru-mi{font-size:16px;color:#94a3b8;}
@@ -401,5 +409,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.16 loaded — find box now in-flow at top of list (scrolls with page). Standalone; not part of the Walser Recon bundle.');
+log('v0.17 loaded — highlight last 8 of VIN (already searchable via substring match). Standalone; not part of the Walser Recon bundle.');
 })();
