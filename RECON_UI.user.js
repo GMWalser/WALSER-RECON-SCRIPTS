@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.32
+// @version      0.33
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -26,6 +26,19 @@ function log(...a) { console.log(LOG, ...a); }
 // Every injected element id starts "wr-theme-" so Page Themes never recolors it.
 const IDP = 'wr-theme-reconui-';
 const VIN_RE = /[A-HJ-NPR-Z0-9]{17}/;   // VINs exclude I, O, Q
+
+// Filters button eligibility — mirror Picked Up Filter Order exactly:
+// skip European makes (they use the Euro flow) and skip stage 3 (Detail) / 4
+// (Dealership Requested Work/Diag/Comeback) cars, which are past filters.
+const EURO_MAKES = ['audi', 'bmw', 'mercedes', 'porsche', 'land rover', 'jaguar', 'volkswagen', 'mini', 'volvo', 'genesis'];
+const NO_FILTER_STAGES = [3, 4];
+function isEuropean(text) { const t = (text || '').toLowerCase(); return EURO_MAKES.some(m => t.includes(m)); }
+function filtersEligible(d) {
+  if (!d.woId) return false;
+  if (isEuropean(d.ymmRaw)) return false;
+  const s = parseInt(d.stageNum, 10);
+  return !NO_FILTER_STAGES.includes(s);
+}
 
 // ---------------------------------------------------------------------------
 // TEKION OPEN — standalone port of the Walser bundle's proven receiver.
@@ -276,9 +289,9 @@ function openTekion(ro) {
 // lookups, open PartsTech, and open Tekion — the exact flow we already have.
 function openFilters(wo) {
   if (!wo) return;
-  const url = 'https://app.reconvision.com/work_orders/' + wo + '/edit#pu_filters=1';
-  try { if (typeof GM_openInTab === 'function') { GM_openInTab(url, { active: true, insert: true }); return; } } catch (e) {}
-  window.open(url, '_blank');   // click-initiated, so not pop-up-blocked
+  // identical to Picked Up Filter Order: open the edit page with the hash and
+  // let the installed scripts tick filters, open PartsTech, open Tekion.
+  window.open('https://app.reconvision.com/work_orders/' + wo + '/edit#pu_filters=1', '_blank');
 }
 
 // Dispatch / assign: click RV's own dispatch control to open its real
@@ -565,7 +578,7 @@ function fillCard(card, d) {
     ? '<span class="ru-disp ru-disp-on ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to change dispatch">' + escHtml(d.dispatchedTo || 'Dispatched') + '</span>'
     : '<span class="ru-disp ru-disp-off ru-disp-link" data-wo="' + escHtml(d.woId) + '" title="Click to dispatch">Not dispatched</span>';
 
-  const filtersBtn = d.woId
+  const filtersBtn = filtersEligible(d)
     ? '<button type="button" class="ru-filtersbtn' + (filt ? ' ru-filtersbtn-on' : '') + '" data-wo="' + escHtml(d.woId) + '" title="' + (filt ? 'Filters ordered — ' : '') + 'open RO in RV + Tekion and look up filters in PartsTech">FILTERS</button>'
     : '';
 
@@ -688,8 +701,8 @@ GM_addStyle(`
   .ru-prio-high{border-left-color:#f97316;background:linear-gradient(90deg,rgba(249,115,22,.16),#0b1220 300px);}
   .ru-prio-medium{border-left-color:#eab308;background:linear-gradient(90deg,rgba(234,179,8,.13),#0b1220 300px);}
   .ru-prio-low{border-left-color:#64748b;}
-  .ru-filtersbtn{align-self:stretch;writing-mode:vertical-rl;text-orientation:upright;display:flex;
-    align-items:center;justify-content:center;flex:none;width:22px;padding:6px 0;margin-right:-18px;
+  .ru-filtersbtn{align-self:center;height:92px;writing-mode:vertical-rl;text-orientation:upright;display:flex;
+    align-items:center;justify-content:center;flex:none;width:22px;padding:0;margin-right:-18px;
     letter-spacing:1px;border:1.5px solid #5c7aa0;border-radius:7px;cursor:pointer;
     background:transparent;color:#8aa6c6;font-weight:800;font-size:12px;
     font-family:"Segoe UI",sans-serif;white-space:nowrap;transition:background .12s,color .12s,border-color .12s;}
@@ -819,5 +832,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.32 loaded — subdued Filters blue; cycle times now a numbers-only pill. Standalone; not part of the Walser Recon bundle.');
+log('v0.33 loaded — Filters button sized to photo, gated to non-euro stage 1/2 cars, opens via window.open like the original. Standalone; not part of the Walser Recon bundle.');
 })();
