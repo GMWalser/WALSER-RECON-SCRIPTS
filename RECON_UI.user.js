@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Recon UI (NEW — test build)
 // @namespace    walser-recon-ui
-// @version      0.15
+// @version      0.16
 // @author       Gabe
 // @description  BRAND-NEW custom ReconVision UI. Completely separate from the Walser Recon Tools bundle — install this one by itself to test. Compact full-width card that takes over each bucket row, built on RV's real DOM selectors. Menu toggles back to native RV.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/RECON_UI.user.js
@@ -288,12 +288,15 @@ function applyFilter() {
 
 function ensureFindBar() {
   if (document.getElementById(IDP + 'findbar')) { findInput = document.getElementById(IDP + 'find'); return; }
+  const firstLink = document.querySelector('a.work-order-link');
+  if (!firstLink) return;                         // no rows yet — place it next pass
+  const firstRow = rowRoot(firstLink);
   const bar = document.createElement('div');
   bar.id = IDP + 'findbar';
   bar.innerHTML =
     '<input id="' + IDP + 'find" type="search" placeholder="Find by RO#, stock#, or VIN…" autocomplete="off">' +
     '<span id="' + IDP + 'findcount" class="ru-findcount"></span>';
-  document.body.appendChild(bar);
+  firstRow.parentNode.insertBefore(bar, firstRow);   // in-flow at top of the list, scrolls with page
   findInput = bar.querySelector('#' + IDP + 'find');
   findInput.addEventListener('input', applyFilter);
   findInput.addEventListener('keydown', ev => { if (ev.key === 'Escape') { findInput.value = ''; applyFilter(); } });
@@ -363,9 +366,9 @@ GM_addStyle(`
   .ru-disp-on{color:#fbbf24;}
   .ru-disp-off{color:#f87171;}
   .ru-miss{color:#ef4444;font-weight:800;}
-  #${IDP}findbar{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;
-    display:flex;align-items:center;gap:12px;background:#0b1220;border:1px solid #38bdf8;border-radius:11px;
-    padding:9px 16px;box-shadow:0 5px 22px rgba(0,0,0,.55);font-family:"Segoe UI",system-ui,sans-serif;}
+  #${IDP}findbar{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;
+    margin:0 0 12px 0;padding:10px 16px;background:#0b1220;border:1px solid #38bdf8;border-radius:11px;
+    box-shadow:0 2px 10px rgba(0,0,0,.3);font-family:"Segoe UI",system-ui,sans-serif;}
   #${IDP}findbar input{font-size:18px;padding:8px 14px;width:360px;border-radius:8px;border:1px solid #334155;
     background:#111827;color:#e2e8f0;outline:none;}
   #${IDP}findbar input::placeholder{color:#64748b;}
@@ -398,5 +401,5 @@ GM_registerMenuCommand('🔁 Recon UI: switch new layout / native RV', () => {
   log(off ? 'switched to native RV' : 'switched to new layout');
 });
 
-log('v0.15 loaded — added floating find box (RO#/stock#/VIN). Standalone; not part of the Walser Recon bundle.');
+log('v0.16 loaded — find box now in-flow at top of list (scrolls with page). Standalone; not part of the Walser Recon bundle.');
 })();
