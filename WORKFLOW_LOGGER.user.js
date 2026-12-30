@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Workflow Extras (Gabe personal)
 // @namespace    walser-workflow-extras-gabe
-// @version      0.1
+// @version      0.2
 // @author       Gabe
 // @description  Personal-only logger. Tags MANUAL copies (type only, never the text) and app-switches, so Claude can analyze your day and find where scripts can make YOU faster. Not in the team bundle. Install only on your machine.
 // @match        https://*.reconvision.com/*
@@ -9,6 +9,8 @@
 // @match        https://app.partstech.com/*
 // @match        https://shop.usautoforce.com/*
 // @match        https://repairlinkshop.com/*
+// @match        https://outlook.office.com/*
+// @match        https://outlook.office365.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -42,6 +44,7 @@
     if (/partstech/.test(h)) return 'PartsTech';
     if (/usautoforce/.test(h)) return 'USAF';
     if (/repairlink/.test(h)) return 'RepairLink';
+    if (/outlook/.test(h)) return 'Email';
     return h;
   }
   var SITE = siteName(host);
