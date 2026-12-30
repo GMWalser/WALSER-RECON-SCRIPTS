@@ -298,7 +298,10 @@ const TIRE_FLAG_MAX_AGE_MS = 2 * 60 * 1000;
 if (IS_USAUTOFORCE) {
     let hintEl = null;
     let hintPrefix = null;
-    const DESC_ID = /^tireResult_(\d+)_(Brand|Size|Name)Block$/;
+    // USAF id formats: old "tireResult_<N>_BrandBlock", new (2026) adds a
+    // Front/Rear axle segment: "tireResult_<N>_Rear<M>_BrandBlock". Capture
+    // the WHOLE prefix (group 1) so both work.
+    const DESC_ID = /^(tireResult_\d+(?:_(?:Front|Rear)\d+)?)_(?:Brand|Size|Name)Block$/;
     const descBlocks = (prefix) => ['Brand', 'Size', 'Name']
         .map(n => document.getElementById(prefix + '_' + n + 'Block')).filter(Boolean);
 
@@ -312,7 +315,7 @@ if (IS_USAUTOFORCE) {
         const blk = e.target.closest && e.target.closest('[id^="tireResult_"]');
         const m = blk && blk.id.match(DESC_ID);
         if (!m) { if (hintPrefix) clearTireHint(); return; }
-        const prefix = 'tireResult_' + m[1];
+        const prefix = m[1];
         if (prefix === hintPrefix) return;
         clearTireHint();
         hintPrefix = prefix;
@@ -402,11 +405,12 @@ if (IS_USAUTOFORCE) {
         // (e.g. "LT285/70R17"), #..._NameBlock (e.g. "WRANGLER TERRITORY MT").
         if (e.altKey) {
             const anyBlock = e.target.closest('[id^="tireResult_"]');
-            const idMatch = anyBlock && anyBlock.id.match(/^tireResult_(\d+)/);
+            // full prefix, old "tireResult_<N>" or new "tireResult_<N>_Rear<M>"
+            const idMatch = anyBlock && anyBlock.id.match(/^(tireResult_\d+(?:_(?:Front|Rear)\d+)?)/);
             if (idMatch) {
                 e.preventDefault();
                 e.stopPropagation();
-                const prefix = 'tireResult_' + idMatch[1];
+                const prefix = idMatch[1];
                 const brandImg = document.querySelector('#' + prefix + '_BrandBlock img');
                 const brand = brandImg ? (brandImg.getAttribute('alt') || '').trim() : '';
                 const sizeEl = document.getElementById(prefix + '_SizeBlock');
@@ -454,7 +458,7 @@ if (IS_USAUTOFORCE) {
             e.preventDefault();
             e.stopPropagation();
             // Get the result ID prefix (e.g. "tireResult_156020")
-            const idMatch = costEl.id.match(/^(tireResult_\d+)_Cost$/);
+            const idMatch = costEl.id.match(/^(tireResult_\d+(?:_(?:Front|Rear)\d+)?)_Cost$/);
             const prefix = idMatch ? idMatch[1] : null;
 
             // Parse cost
