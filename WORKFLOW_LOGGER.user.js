@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Workflow Extras (Gabe personal)
 // @namespace    walser-workflow-extras-gabe
-// @version      0.2
+// @version      0.3
 // @author       Gabe
 // @description  Personal-only logger. Tags MANUAL copies (type only, never the text) and app-switches, so Claude can analyze your day and find where scripts can make YOU faster. Not in the team bundle. Install only on your machine.
 // @match        https://*.reconvision.com/*
@@ -130,23 +130,38 @@
     return out.join('\n');
   }
 
-  function copyReport() {
+  // Show the report in an on-page box (like the built-in Speed+steps report),
+  // so Copy runs as a real in-page click with the page focused -- which is why
+  // copying straight from the Tampermonkey menu was failing silently.
+  function showReport() {
+    var old = document.getElementById('wfx-box'); if (old) old.remove();
     var text = buildReport();
-    var done = function () { alert('Workflow extras copied.\n\nPaste it to Claude ALONG WITH the main "Speed + steps report".'); };
-    try {
-      navigator.clipboard.writeText(text).then(done, function () {
-        var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); } catch (e) {}
-        ta.remove(); done();
-      });
-    } catch (e) {
-      var ta2 = document.createElement('textarea'); ta2.value = text; document.body.appendChild(ta2); ta2.select();
-      try { document.execCommand('copy'); } catch (e2) {}
-      ta2.remove(); done();
-    }
+    var box = document.createElement('div');
+    box.id = 'wfx-box';
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font:14px Segoe UI,sans-serif';
+    box.innerHTML =
+      '<style>#wfx-box *{color:#000 !important;background:#fff;font-family:Segoe UI,sans-serif}' +
+      '#wfx-box button{border:1px solid #888;border-radius:4px;padding:6px 14px;cursor:pointer}' +
+      '#wfx-box #wfx-copy{background:#2563eb !important;color:#fff !important;border-color:#2563eb}</style>' +
+      '<div style="background:#fff;padding:14px;border-radius:8px;width:min(900px,94vw)">' +
+      '<b>Workflow extras</b>' +
+      '<p style="margin:6px 0;font-size:12px">Click Copy, then paste it to Claude along with the main "Speed + steps report". (You can also select the text and copy by hand.)</p>' +
+      '<textarea id="wfx-txt" readonly style="width:100%;height:55vh;font:12px Consolas,monospace;border:1px solid #888;white-space:pre"></textarea>' +
+      '<div style="text-align:right;margin-top:8px"><button id="wfx-close">Close</button> <button id="wfx-copy" style="font-weight:bold">Copy</button></div></div>';
+    document.body.appendChild(box);
+    var txt = box.querySelector('#wfx-txt');
+    txt.value = text;
+    txt.focus(); txt.select();
+    box.querySelector('#wfx-close').onclick = function () { box.remove(); };
+    box.querySelector('#wfx-copy').onclick = function () {
+      txt.select();
+      var done = function () { box.querySelector('#wfx-copy').textContent = '\u2713 Copied'; };
+      try { navigator.clipboard.writeText(txt.value).then(done, function () { try { document.execCommand('copy'); } catch (e) {} done(); }); }
+      catch (e) { try { document.execCommand('copy'); } catch (e2) {} done(); }
+    };
   }
 
-  GM_registerMenuCommand('📋 Copy workflow extras (for Claude)', copyReport);
+  GM_registerMenuCommand('📋 Show workflow extras (for Claude)', showReport);
   GM_registerMenuCommand('🗑️ Clear workflow extras log', function () {
     if (confirm('Clear the personal workflow extras log?')) writeLog([]);
   });
