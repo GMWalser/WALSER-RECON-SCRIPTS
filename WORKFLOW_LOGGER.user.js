@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Workflow Extras (Gabe personal)
 // @namespace    walser-workflow-extras-gabe
-// @version      0.3
+// @version      0.4
 // @author       Gabe
 // @description  Personal-only logger. Tags MANUAL copies (type only, never the text) and app-switches, so Claude can analyze your day and find where scripts can make YOU faster. Not in the team bundle. Install only on your machine.
 // @match        https://*.reconvision.com/*
@@ -34,8 +34,8 @@
   'use strict';
 
   var LOG_KEY = 'wfx_log';
-  var MAX_AGE_MS = 3 * 60 * 60 * 1000;   // keep last 3 hours
-  var MAX_EVENTS = 1200;
+  var MAX_AGE_MS = 8 * 60 * 60 * 1000;   // keep last 8 hours (a full shift)
+  var MAX_EVENTS = 3000;
   var host = location.hostname;
 
   function siteName(h) {
@@ -65,12 +65,8 @@
   function writeLog(arr) {
     try { GM_setValue(LOG_KEY, JSON.stringify(arr)); } catch (e) {}
   }
-  var lastKind = '', lastAt = 0;
   function append(kind, detail) {
     var now = Date.now();
-    // throttle identical rapid repeats (focus/blur chatter)
-    if (kind === lastKind && (now - lastAt) < 800) { lastAt = now; return; }
-    lastKind = kind; lastAt = now;
     var arr = readLog();
     arr.push({ t: now, s: SITE, ro: roGuess(), pg: pathMasked(), k: kind, d: detail || '' });
     var cutoff = now - MAX_AGE_MS;
@@ -102,11 +98,17 @@
     } catch (e) {}
   }, true);
 
-  // ---- 2) app switches: when this tab becomes the one you're looking at ----
-  window.addEventListener('focus', function () { append('focus', 'looking at ' + SITE); });
-  document.addEventListener('visibilitychange', function () {
-    append(document.hidden ? 'hide' : 'show', SITE);
-  });
+  // ---- 2) app switches: log ONE line only when the app you're looking at changes ----
+  var LAST_APP_KEY = 'wfx_last_app';
+  function onFocusSwitch() {
+    var last = '';
+    try { last = GM_getValue(LAST_APP_KEY, ''); } catch (e) {}
+    if (SITE === last) return;                 // same app -> ignore flicker
+    try { GM_setValue(LAST_APP_KEY, SITE); } catch (e) {}
+    append('switch', '\u2192 ' + SITE);        // e.g. "-> Tekion"
+  }
+  window.addEventListener('focus', onFocusSwitch);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) onFocusSwitch(); });
 
   // ================= report (top window only) =================
   if (window.top !== window) return;
@@ -125,7 +127,8 @@
     arr.forEach(function (e) {
       var roTag = e.ro && e.ro !== lastRo ? '[RO ' + e.ro + '] ' : '';
       lastRo = e.ro || lastRo;
-      out.push(hhmmss(e.t) + '  ' + roTag + e.s + '  ' + e.k + (e.d ? '  ' + e.d : ''));
+      if (e.k === 'switch') out.push(hhmmss(e.t) + '  ' + roTag + e.d);           // "-> Tekion"
+      else out.push(hhmmss(e.t) + '  ' + roTag + e.s + '  ' + e.k + (e.d ? '  ' + e.d : ''));
     });
     return out.join('\n');
   }
