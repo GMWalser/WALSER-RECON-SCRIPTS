@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser PO Requested-By = Gabe (personal)
 // @namespace    walser-tekion-requestedby-gabe
-// @version      1.0
+// @version      1.1
 // @author       Gabe
 // @description  Personal-only. Press Alt+G on a Tekion PO form to auto-pick YOU as Requested By. Manual hotkey, never auto-fires, so it can't misfire. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -45,8 +45,8 @@
     // input-style variants seen on misc / other PO forms
     el = document.querySelector('input#requestedByUserId, input#REQUESTED_BY, input[id="requestedByUserId"], input[id="REQUESTED_BY"]');
     if (el) return el;
-    // last resort: anything whose id mentions requestedBy
-    el = document.querySelector('[id*="requestedBy" i]');
+    // last resort: anything whose id mentions "requested" (camelCase or UNDER_SCORE)
+    el = document.querySelector('[id*="requested" i]');
     return el || null;
   }
 
@@ -55,6 +55,21 @@
     ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
       el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
     });
+  }
+
+  // ---- type the name into the active dropdown input, to filter the list ----
+  //  (needed on the Misc PO field, which doesn't just open on a click)
+  function typeName() {
+    var input = document.querySelector('input[id^="react-select-"][id$="-input"]') ||
+                document.querySelector('input[id^="react-select-"]');
+    if (!input && document.activeElement && document.activeElement.tagName === 'INPUT') {
+      input = document.activeElement;
+    }
+    if (!input) return false;
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    try { setter.call(input, MY_NAME); } catch (e) { input.value = MY_NAME; }
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
   }
 
   // ---- after the menu opens, find the option that is YOUR name ----
@@ -68,7 +83,9 @@
         return;
       }
     }
-    if (tries < 10) {                 // menu renders async; poll up to ~1.5s
+    // if the list hasn't shown your name after ~0.5s, type to filter it (Misc PO)
+    if (tries === 3) typeName();
+    if (tries < 16) {                 // poll up to ~2.5s
       setTimeout(function () { pickMyName(tries + 1); }, 150);
     } else {
       toast('Could not find "' + MY_NAME + '" in the list', false);
