@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Walser PO Requested-By = Gabe (personal)
 // @namespace    walser-tekion-requestedby-gabe
-// @version      1.3
+// @version      1.4
 // @author       Gabe
-// @description  Personal-only Tekion hotkeys. Alt+G picks YOU as Requested By. Alt+3/6/7/8/0 pick a Source Code you choose. Manual hotkeys, never auto-fire, so they can't misfire. Not in the team bundle. Install only on your machine.
+// @description  Personal-only. Press Alt+G on a Tekion PO form to auto-pick YOU as Requested By. Manual hotkey, never auto-fires, so it can't misfire. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
 // @grant        none
 // @run-at       document-idle
@@ -17,11 +17,7 @@
 //    sends nothing anywhere. If it can't find the field or your name,
 //    it just shows a small note and leaves the form alone.
 //
-//  - You press Alt+3/6/7/8/0 while an Add-Part modal (with a "Source
-//    Code" field) is open. It picks the matching code. YOU still choose
-//    which key to press, so it never guesses the code for you.
-//
-//  To change the name, edit MY_NAME. To change the code keys, edit CODES.
+//  To change the name, edit MY_NAME below.
 //  This is a separate, personal script. Not in the team bundle.
 // =====================================================================
 (function () {
@@ -117,88 +113,6 @@
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'g' || e.key === 'G')) {
       e.preventDefault();
       run();
-    }
-  }, true);
-
-  // ===================================================================
-  //  SOURCE CODE quick-pick (Alt + digit). YOU pick the key; this just
-  //  saves the click-scroll-hunt. It never decides the code for you.
-  //  Edit CODES to change which key maps to which code.
-  // ===================================================================
-  var CODES = {
-    '3': '333',   // aftermarket (NAPA, AutoZone, ...)
-    '6': '336',   // brake rotors
-    '7': '337',   // brake pads
-    '8': '338',   // FMP
-    '0': '100'    // dealer with no source code (Ford, Lexus, Mercedes, ...)
-  };
-
-  // find the "Source Code" dropdown control (prefer a real clickable control)
-  function findSourceCode() {
-    function smallestStartingWith(sel) {
-      var cands = document.querySelectorAll(sel), best = null;
-      for (var i = 0; i < cands.length; i++) {
-        var t = (cands[i].textContent || '').trim();
-        if (/^Source Code\b/.test(t) && (!best || t.length < best.len)) best = { el: cands[i], len: t.length };
-      }
-      return best ? best.el : null;
-    }
-    // first a button/combobox (the thing that actually opens the list)
-    return smallestStartingWith('button,[role="button"],[role="combobox"]') ||
-           smallestStartingWith('div,span,label');
-  }
-
-  // generic: type any text into an input to filter a react-select list
-  function typeInto(input, text) {
-    if (!input) return;
-    input.focus();
-    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    try { setter.call(input, text); } catch (e) { input.value = text; }
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: text.slice(-1) }));
-  }
-
-  function anyInput(field) {
-    return typingInput(field) ||
-           (document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null) ||
-           document.querySelector('input[id^="react-select-"]');
-  }
-
-  // pick the option whose label starts with the code (e.g. "337 - EXPRESS ...")
-  function pickCode(field, code, tries) {
-    tries = tries || 0;
-    var opts = document.querySelectorAll('[id^="react-select-"][id*="-option-"], [role="option"]');
-    for (var i = 0; i < opts.length; i++) {
-      var txt = (opts[i].textContent || '').replace(/\s+/g, ' ').trim();
-      var after = txt.charAt(code.length);               // char right after the code
-      if (txt.indexOf(code) === 0 && (after === '' || after === ' ' || after === '-')) {
-        realClick(opts[i]);
-        toast('Source Code -> ' + code, true);
-        return;
-      }
-    }
-    if (tries === 2 || tries === 6) typeInto(anyInput(field), code);
-    if (tries < 16) {
-      setTimeout(function () { pickCode(field, code, tries + 1); }, 150);
-    } else {
-      toast('Could not pick Source Code ' + code, false);
-    }
-  }
-
-  function runCode(code) {
-    var field = findSourceCode();
-    if (!field) { toast('No Source Code field on this screen', false); return; }
-    field.scrollIntoView({ block: 'center' });
-    realClick(field);
-    var inp = anyInput(field);
-    if (inp && inp.focus) inp.focus();
-    setTimeout(function () { pickCode(field, code, 0); }, 150);
-  }
-
-  document.addEventListener('keydown', function (e) {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && CODES[e.key]) {
-      e.preventDefault();
-      runCode(CODES[e.key]);
     }
   }, true);
 })();
