@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser PO Requested-By = Gabe (personal)
 // @namespace    walser-tekion-requestedby-gabe
-// @version      1.1
+// @version      1.2
 // @author       Gabe
 // @description  Personal-only. Press Alt+G on a Tekion PO form to auto-pick YOU as Requested By. Manual hotkey, never auto-fires, so it can't misfire. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -57,36 +57,41 @@
     });
   }
 
-  // ---- type the name into the active dropdown input, to filter the list ----
-  //  (needed on the Misc PO field, which doesn't just open on a click)
-  function typeName() {
-    var input = document.querySelector('input[id^="react-select-"][id$="-input"]') ||
-                document.querySelector('input[id^="react-select-"]');
-    if (!input && document.activeElement && document.activeElement.tagName === 'INPUT') {
-      input = document.activeElement;
-    }
+  // ---- the text input to type into, given the field we opened ----
+  //  If the field IS an input, use it. Otherwise find the input inside its box.
+  function typingInput(field) {
+    if (field.tagName === 'INPUT') return field;
+    return field.querySelector('input') ||
+           (field.closest ? (field.closest('[class*="select" i]') || field).querySelector('input') : null);
+  }
+
+  // ---- type the name into that input, to open + filter the list (Misc PO) ----
+  function typeName(input) {
     if (!input) return false;
+    input.focus();
     var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     try { setter.call(input, MY_NAME); } catch (e) { input.value = MY_NAME; }
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'n' }));
     return true;
   }
 
   // ---- after the menu opens, find the option that is YOUR name ----
-  function pickMyName(tries) {
+  function pickMyName(field, tries) {
     tries = tries || 0;
-    var opts = document.querySelectorAll('[id^="react-select-"][id*="-option-"]');
+    var opts = document.querySelectorAll('[id^="react-select-"][id*="-option-"], [role="option"]');
     for (var i = 0; i < opts.length; i++) {
-      if ((opts[i].textContent || '').trim() === MY_NAME) {
+      var txt = (opts[i].textContent || '').trim();
+      if (txt === MY_NAME || txt.indexOf(MY_NAME) === 0) {
         realClick(opts[i]);
         toast('Requested By -> ' + MY_NAME, true);
         return;
       }
     }
-    // if the list hasn't shown your name after ~0.5s, type to filter it (Misc PO)
-    if (tries === 3) typeName();
+    // list not showing your name yet: at ~0.3s and again ~0.9s, type to filter
+    if (tries === 2 || tries === 6) typeName(typingInput(field));
     if (tries < 16) {                 // poll up to ~2.5s
-      setTimeout(function () { pickMyName(tries + 1); }, 150);
+      setTimeout(function () { pickMyName(field, tries + 1); }, 150);
     } else {
       toast('Could not find "' + MY_NAME + '" in the list', false);
     }
@@ -97,8 +102,10 @@
     if (!field) { toast('No Requested By field on this screen', false); return; }
     field.scrollIntoView({ block: 'center' });
     realClick(field);                 // open the dropdown
-    field.focus && field.focus();
-    setTimeout(function () { pickMyName(0); }, 150);
+    var inp = typingInput(field);
+    if (inp && inp.focus) inp.focus();
+    else if (field.focus) field.focus();
+    setTimeout(function () { pickMyName(field, 0); }, 150);
   }
 
   // ---- Alt+G triggers it (manual only) ----
