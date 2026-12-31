@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      3.0
+// @version      3.1
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- the script types each onto the anchor line and the next lines down. You confirm each with Enter (no auto-pick, so it can never land the wrong part). Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -63,7 +63,7 @@
 
   // =============== TEKION SIDE: anchor + advance + reuse paste ===============
   if (IS_TEK) {
-    var anchor = -1;      // row index of the first filter line
+    var anchor = -1;      // POSITION of the anchor line among all lines on the page
     var counter = 0;      // how many grabs filled since the anchor
 
     // Tekion identifies elements by data-test-id (not id), so check both.
@@ -78,22 +78,27 @@
       }
       return null;
     }
-    function rowIndex(row) {
-      var m = rowKey(row).match(/requestTable-row-(\d+)$/);
-      return m ? parseInt(m[1], 10) : -1;
-    }
-    function rowByIndex(n) {
-      return document.querySelector('[data-test-id$="requestTable-row-' + n + '"], [id$="requestTable-row-' + n + '"]');
+    // ALL request lines on the page, in top-to-bottom order. Row numbers repeat
+    // per Job section, so we count by page position, not by the row number.
+    function allRows() {
+      var all = document.querySelectorAll('[data-test-id*="requestTable-row-"], [id*="requestTable-row-"]');
+      var rows = [];
+      for (var i = 0; i < all.length; i++) {
+        if (/requestTable-row-\d+$/.test(rowKey(all[i]))) rows.push(all[i]);
+      }
+      return rows;
     }
 
-    // Alt + right-click a line = set the anchor
+    // Alt + right-click a line = set the anchor (by its page position)
     document.addEventListener('contextmenu', function (e) {
       if (!e.altKey) return;
       var row = findRow(e.target);
       if (!row) return;
       e.preventDefault();
       e.stopImmediatePropagation();     // keep the native menu + price capture out of it
-      anchor = rowIndex(row);
+      var pos = allRows().indexOf(row);
+      if (pos < 0) { toast('Could not read that line', false); return; }
+      anchor = pos;
       counter = 0;
       toast('Anchor set -> now right-click your parts in PartsTech', true);
     }, true);
@@ -103,7 +108,7 @@
       try {
         if (anchor < 0) { toast('Set an anchor first: Alt+right-click a line', false); return; }
         var n = anchor + counter;
-        var row = rowByIndex(n);
+        var row = allRows()[n];
         if (!row) { toast('No line left to fill below the anchor', false); return; }
         var part = GM_getValue('ff_part', '');
         if (!part) { toast('No part# was grabbed', false); return; }
