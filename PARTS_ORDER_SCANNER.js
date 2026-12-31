@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Parts Order Quote Scanner
 // @namespace    reconclipboard
-// @version      1.4
+// @version      1.5
 // @author       Gabe
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PARTS_ORDER_SCANNER.js
 // @downloadURL  https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/PARTS_ORDER_SCANNER.js
@@ -176,8 +176,9 @@ function scrapeBucketRows() {
 }
 
 // ---------------------------------------------------------------------
-// Step 1: fetch the work order edit page, find the "Mechanical Repairs -
-// Team N" section(s), pull out candidate lines (not locked, not skipped).
+// Step 1: fetch the work order edit page, find every Mechanical Repairs
+// section (Team N, Light Duty, Heavy Duty, ...), pull out candidate lines
+// (not locked, not skipped).
 // Same confirmed selectors as the Safety Inspection scanner.
 // ---------------------------------------------------------------------
 function fetchCandidateLines(woId) {
@@ -188,8 +189,11 @@ function fetchCandidateLines(woId) {
       // Mount & Balance Tires line anywhere on this work order (any quantity)?
       mbTires[woId] = [...doc.querySelectorAll('input[name$="[name]"]')].some(inp =>
         MB_TIRES_RE.test(inp.getAttribute('title') || inp.getAttribute('value') || ''));
+      // Any Mechanical Repairs department: "Mechanical Repairs - Team N",
+      // "Light Duty - Mechanical Repairs", "Heavy Duty - Mechanical Repairs", etc.
+      // (RV slugifies the heading into the className, so this substring catches them all.)
       const sections = [...doc.querySelectorAll('section.work-order-breakdown--department')]
-        .filter(sec => /mechanical-repairs-team-\d+/i.test(sec.className));
+        .filter(sec => /mechanical-repairs/i.test(sec.className));
       if (!sections.length) return [];
 
       const candidates = [];

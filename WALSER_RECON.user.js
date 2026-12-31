@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Recon Tools
 // @namespace    walser-recon-tools
-// @version      2026.1231.1511
+// @version      2026.1231.1534
 // @author       Gabe
 // @description  All Walser recon scripts in one. Turn each one on/off from the Tampermonkey menu.
 // @updateURL    https://raw.githubusercontent.com/GMWalser/WALSER-RECON-SCRIPTS/refs/heads/main/WALSER_RECON.user.js
@@ -8908,8 +8908,8 @@ setTimeout(init, 1000);
 })();
 });
 
-// ===== Parts Order Quote Scanner v1.4  (PARTS_ORDER_SCANNER.js) =====
-WR.add('quote_scanner', 'Parts Order Quote Scanner', '1.4', ['https://app.reconvision.com/*'], 'document-idle',
+// ===== Parts Order Quote Scanner v1.5  (PARTS_ORDER_SCANNER.js) =====
+WR.add('quote_scanner', 'Parts Order Quote Scanner', '1.5', ['https://app.reconvision.com/*'], 'document-idle',
 function (GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_addValueChangeListener, GM_removeValueChangeListener, setInterval, setTimeout, requestAnimationFrame, MutationObserver) {
 
 (function () {
@@ -9076,8 +9076,9 @@ function scrapeBucketRows() {
 }
 
 // ---------------------------------------------------------------------
-// Step 1: fetch the work order edit page, find the "Mechanical Repairs -
-// Team N" section(s), pull out candidate lines (not locked, not skipped).
+// Step 1: fetch the work order edit page, find every Mechanical Repairs
+// section (Team N, Light Duty, Heavy Duty, ...), pull out candidate lines
+// (not locked, not skipped).
 // Same confirmed selectors as the Safety Inspection scanner.
 // ---------------------------------------------------------------------
 function fetchCandidateLines(woId) {
@@ -9088,8 +9089,11 @@ function fetchCandidateLines(woId) {
       // Mount & Balance Tires line anywhere on this work order (any quantity)?
       mbTires[woId] = [...doc.querySelectorAll('input[name$="[name]"]')].some(inp =>
         MB_TIRES_RE.test(inp.getAttribute('title') || inp.getAttribute('value') || ''));
+      // Any Mechanical Repairs department: "Mechanical Repairs - Team N",
+      // "Light Duty - Mechanical Repairs", "Heavy Duty - Mechanical Repairs", etc.
+      // (RV slugifies the heading into the className, so this substring catches them all.)
       const sections = [...doc.querySelectorAll('section.work-order-breakdown--department')]
-        .filter(sec => /mechanical-repairs-team-\d+/i.test(sec.className));
+        .filter(sec => /mechanical-repairs/i.test(sec.className));
       if (!sections.length) return [];
 
       const candidates = [];
