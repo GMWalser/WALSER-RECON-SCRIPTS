@@ -1,30 +1,40 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      1.0
+// @version      2.0
 // @author       Gabe
-// @description  Personal-only. After you right-click a part# in PartsTech, flip to Tekion and press Alt+F: it fills the NEXT EMPTY request row with the first autocomplete match. Manual hotkey, never auto-fires. Not in the team bundle. Install only on your machine.
+// @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
-// @grant        none
+// @match        https://app.partstech.com/*
+// @grant        GM_setValue
+// @grant        GM_getValue
+// @grant        GM_addValueChangeListener
 // @run-at       document-idle
 // ==/UserScript==
 
 // =====================================================================
-//  WHAT THIS DOES
-//  - You grab a part# the normal way (right-click it in PartsTech).
-//  - You flip to the Tekion fulfillment screen and press Alt+F.
-//  - It finds the next EMPTY row (10 / 20 / 30 ...), opens it, and picks
-//    the first autocomplete match -- the same thing you do by hand.
-//  - It shows a small note of what it filled, so you can see it's right.
+//  WHAT THIS DOES (and leans on your existing team scripts for)
+//  1. On Tekion: Alt + right-click the line where the first filter goes.
+//     That sets the "anchor" line and resets the counter.
+//  2. On PartsTech: right-click each part# the normal way (armed, green
+//     flash). That already saves the part# (team Recon Clipboard). This
+//     script also notices the grab and tells the Tekion tab to advance.
+//  3. On Tekion: for each grab it opens the next line (anchor, then one
+//     down, then one more) and triggers the SAME double-click paste your
+//     Recon Clipboard already does -- which pastes the part# and picks the
+//     matching dropdown item for you.
 //
-//  It does NOTHING on its own, touches only one row per press, and sends
-//  nothing anywhere. If there's no empty row or no suggestion yet, it
-//  just shows a note and leaves the screen alone.
+//  It never guesses a row on its own -- YOU set the anchor. One line per
+//  grab. It sends nothing anywhere. If it can't find a line or box, it
+//  shows a small note and leaves the screen alone.
 //
 //  This is a separate, personal script. Not in the team bundle.
 // =====================================================================
 (function () {
   'use strict';
+
+  var IS_PT  = /partstech\.com$/.test(location.hostname);
+  var IS_TEK = /tekioncloud\.com$/.test(location.hostname);
 
   // ---- tiny on-screen note ----
   function toast(msg, ok) {
@@ -38,67 +48,77 @@
     setTimeout(function () { t.remove(); }, 2200);
   }
 
-  // ---- a real click (same clicks Tekion's own UI listens to) ----
-  function realClick(el) {
-    ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
-      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-    });
+  // =============== PARTSTECH SIDE: mirror a part grab as a tick ===============
+  if (IS_PT) {
+    document.addEventListener('contextmenu', function (e) {
+      // only when armed (same gate the team Navigator uses) and on a part#
+      try { if (sessionStorage.getItem('recon_clip_armed') !== '1') return; } catch (_) {}
+      if (!(e.target.closest && e.target.closest('span.css-1og29io'))) return;
+      // don't interfere -- the team script still saves clip_part itself.
+      // we just signal the Tekion tab that a new part was grabbed.
+      GM_setValue('ff_tick', String(Date.now()));
+    }, true);
   }
 
-  // ---- the request rows on the fulfillment screen (one element per row) ----
-  function getRows() {
-    var all = document.querySelectorAll('[id*="requestTable-row-"]');
-    var rows = [];
-    for (var i = 0; i < all.length; i++) {
-      if (/requestTable-row-\d+$/.test(all[i].id)) rows.push(all[i]);
+  // =============== TEKION SIDE: anchor + advance + reuse paste ===============
+  if (IS_TEK) {
+    var anchor = -1;      // row index of the first filter line
+    var counter = 0;      // how many grabs filled since the anchor
+
+    function findRow(node) {
+      var el = node;
+      while (el && el !== document) {
+        if (el.id && /requestTable-row-\d+$/.test(el.id)) return el;
+        el = el.parentElement;
+      }
+      return null;
     }
-    return rows;
-  }
-
-  // an empty row still shows the dashes placeholder (e.g. "10---$---");
-  // a filled row shows a part + price instead.
-  function isEmpty(row) {
-    return /---/.test(row.textContent || '');
-  }
-
-  // ---- after the row opens, pick the first autocomplete suggestion ----
-  function pickSuggestion(tries) {
-    tries = tries || 0;
-    var li = document.querySelector('li[id*="downshift-autocomplete-first-item"]');
-    if (li) {
-      var txt = (li.textContent || '').trim();
-      realClick(li);
-      toast('Filled: ' + txt.slice(0, 44), true);
-      return;
+    function rowIndex(row) {
+      var m = (row.id || '').match(/requestTable-row-(\d+)$/);
+      return m ? parseInt(m[1], 10) : -1;
     }
-    if (tries < 16) {                 // suggestions load async; wait up to ~2.5s
-      setTimeout(function () { pickSuggestion(tries + 1); }, 150);
-    } else {
-      toast('No suggestion yet -- right-click the part# in PartsTech first', false);
+    function rowByIndex(n) {
+      return document.querySelector('[id$="requestTable-row-' + n + '"]');
     }
-  }
 
-  function fillNext() {
-    var rows = getRows();
-    if (!rows.length) { toast('No request rows on this screen', false); return; }
-    var target = null;
-    for (var i = 0; i < rows.length; i++) {
-      if (isEmpty(rows[i])) { target = rows[i]; break; }
-    }
-    if (!target) { toast('No empty row left to fill', false); return; }
-    target.scrollIntoView({ block: 'center' });
-    realClick(target);                            // open the row (like your first click)
-    setTimeout(function () {
-      realClick(target);                          // your second click
-      pickSuggestion(0);
-    }, 120);
-  }
-
-  // ---- Alt+F triggers it (manual only) ----
-  document.addEventListener('keydown', function (e) {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
+    // Alt + right-click a line = set the anchor
+    document.addEventListener('contextmenu', function (e) {
+      if (!e.altKey) return;
+      var row = findRow(e.target);
+      if (!row) return;
       e.preventDefault();
-      fillNext();
+      e.stopImmediatePropagation();     // keep the native menu + price capture out of it
+      anchor = rowIndex(row);
+      counter = 0;
+      toast('Anchor set -> now right-click your parts in PartsTech', true);
+    }, true);
+
+    // each PartsTech grab advances one line and reuses the Recon Clipboard paste
+    GM_addValueChangeListener('ff_tick', function () {
+      if (anchor < 0) { toast('Set an anchor first: Alt+right-click a line', false); return; }
+      var n = anchor + counter;
+      var row = rowByIndex(n);
+      if (!row) { toast('No line left to fill below the anchor', false); return; }
+      counter++;                        // next grab goes to the next line down
+      row.scrollIntoView({ block: 'center' });
+      realClickRow(row);                // reveal/focus the Select box (like your click)
+      setTimeout(function () {
+        var inp = row.querySelector('input[data-test-id*="partsTable-partSelect"]') ||
+                  row.querySelector('input');
+        if (!inp) { toast('Could not find the Select box on line ' + n, false); return; }
+        inp.focus();
+        // trigger the SAME double-click your Recon Clipboard listens for:
+        ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick'].forEach(function (type) {
+          inp.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+        });
+        toast('Filling line ' + n + ' ...', true);
+      }, 250);                          // let the box render + clip_part sync across tabs
+    });
+
+    function realClickRow(el) {
+      ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
+        el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+      });
     }
-  }, true);
+  }
 })();
