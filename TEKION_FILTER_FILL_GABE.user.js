@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.6
+// @version      2.7
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -136,13 +136,18 @@
     // part# we typed -- never the "Create ..." line, never a stale one.
     function pickSuggestion(part, n, tries) {
       var want = String(part).toUpperCase().replace(/[^A-Z0-9]/g, '');
-      var li = document.querySelector('[data-test-id="@tekion-parts-downshift-autocomplete-first-item"]');
-      var txt = li ? (li.textContent || '').trim() : '';
-      if (li && want && !/^Create/i.test(txt)) {
+      // look at ALL autocomplete items (first-item + the rest), skip hidden/
+      // stale ones from the previous line, and click the VISIBLE match.
+      var items = document.querySelectorAll('[data-test-id*="downshift-autocomplete"]');
+      for (var i = 0; i < items.length; i++) {
+        var el = items[i];
+        if (el.offsetParent === null) continue;                 // hidden/stale menu
+        var txt = (el.textContent || '').trim();
+        if (!txt || /^Create/i.test(txt)) continue;             // never the Create line
         var head = txt.split(' - ')[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (head === want || head.indexOf(want) === 0 || want.indexOf(head) === 0) {
+        if (want && (head === want || head.indexOf(want) === 0 || want.indexOf(head) === 0)) {
           ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
-            li.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+            el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
           });
           toast('Line ' + n + ' <- ' + txt.slice(0, 30), true);
           return;
