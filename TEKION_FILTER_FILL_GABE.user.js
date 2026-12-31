@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.5
+// @version      2.6
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -48,15 +48,16 @@
     setTimeout(function () { t.remove(); }, 2200);
   }
 
-  // =============== PARTSTECH SIDE: mirror a part grab as a tick ===============
+  // =============== PARTSTECH SIDE: capture the part# and signal Tekion ===============
   if (IS_PT) {
     document.addEventListener('contextmenu', function (e) {
-      if (!(e.target.closest && e.target.closest('span.css-1og29io'))) return;   // part# only
-      var armed = '?';
-      try { armed = sessionStorage.getItem('recon_clip_armed'); } catch (_) {}
-      toast('PT grab seen (armed=' + armed + ')', true);   // DIAG
-      // don't interfere -- the team script still saves clip_part itself.
-      // we just signal the Tekion tab that a new part was grabbed.
+      var span = e.target.closest && e.target.closest('span.css-1og29io');
+      if (!span) return;                                   // part# only, not price
+      var pn = (span.innerText || '').trim();
+      if (!pn) return;
+      // store the part# in OUR OWN key (we don't rely on the team clip_part),
+      // then tick so the Tekion tab fills the next line.
+      GM_setValue('ff_part', pn);
       GM_setValue('ff_tick', String(Date.now()));
     }, true);
   }
@@ -105,30 +106,36 @@
         var n = anchor + counter;
         var row = rowByIndex(n);
         if (!row) { toast('No line left to fill below the anchor', false); return; }
+        var part = GM_getValue('ff_part', '');
+        if (!part) { toast('No part# was grabbed', false); return; }
         counter++;
         row.scrollIntoView({ block: 'center' });
-        realClickRow(row);
+        realClickRow(row);                 // open the line's Select box
         setTimeout(function () {
           try {
             var inp = row.querySelector('input[data-test-id*="partsTable-partSelect"]') ||
                       row.querySelector('input');
             if (!inp) { toast('Could not find the Select box on line ' + n, false); return; }
+            // type the part# ourselves (same way Recon Clipboard does)
             inp.focus();
-            // double-click so the team Recon Clipboard pastes the part#
-            ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick'].forEach(function (type) {
-              inp.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
-            });
-            // then pick the matching suggestion ourselves (reliably)
-            pickSuggestion(inp, n, 0);
+            var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(inp, '');
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            setTimeout(function () {
+              setter.call(inp, part);
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+              inp.dispatchEvent(new Event('change', { bubbles: true }));
+              pickSuggestion(part, n, 0);
+            }, 120);
           } catch (err) { toast('fill error: ' + err.message, false); }
         }, 250);
       } catch (err) { toast('tick error: ' + err.message, false); }
     });
 
     // click the first autocomplete suggestion, but only if it matches the
-    // part# now in the box -- never the "Create ..." line, never a stale one.
-    function pickSuggestion(inp, n, tries) {
-      var want = (inp.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // part# we typed -- never the "Create ..." line, never a stale one.
+    function pickSuggestion(part, n, tries) {
+      var want = String(part).toUpperCase().replace(/[^A-Z0-9]/g, '');
       var li = document.querySelector('[data-test-id="@tekion-parts-downshift-autocomplete-first-item"]');
       var txt = li ? (li.textContent || '').trim() : '';
       if (li && want && !/^Create/i.test(txt)) {
@@ -141,7 +148,7 @@
           return;
         }
       }
-      if (tries < 24) { setTimeout(function () { pickSuggestion(inp, n, tries + 1); }, 150); }  // wait up to ~3.6s
+      if (tries < 24) { setTimeout(function () { pickSuggestion(part, n, tries + 1); }, 150); }  // wait up to ~3.6s
       else { toast('Line ' + n + ': in box, pick it by hand', false); }
     }
 
