@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.3
+// @version      2.4
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -117,7 +117,7 @@
             if (!inp) return;
             inp.focus();
             ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick'].forEach(function (type) {
-              inp.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+              inp.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
             });
           } catch (err) { toast('fill error: ' + err.message, false); }
         }, 250);
@@ -126,7 +126,7 @@
 
     function realClickRow(el) {
       ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
-        el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+        el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
       });
     }
   }
