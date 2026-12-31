@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.8
+// @version      2.9
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -147,23 +147,33 @@
       return null;
     }
 
-    // Keep clicking the matching item each tick until the menu closes (= it
-    // was accepted). This beats the timing race where one click gets dropped
-    // mid re-render on the 2nd/3rd line.
-    function pickSuggestion(part, n, tries, sawItem) {
+    // wait for the matching item to be present and STABLE (there 2 checks in a
+    // row = menu settled), then click it ONCE. Diagnostic toasts report what
+    // happened so we can see find-vs-click on the line that fails.
+    function pickSuggestion(part, n, tries, stable) {
       var want = String(part).toUpperCase().replace(/[^A-Z0-9]/g, '');
       var el = findMatch(want);
       if (el) {
-        sawItem = true;
-        ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
-          el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
-        });
-      } else if (sawItem) {
-        toast('Line ' + n + ' <- ' + part, true);     // menu closed after we clicked = done
-        return;
+        stable = (stable || 0) + 1;
+        if (stable >= 2) {                              // menu has settled
+          el.scrollIntoView({ block: 'nearest' });
+          ['pointerover', 'pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
+            el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+          });
+          toast('clicked line ' + n + ' (try ' + tries + ')', true);   // DIAG
+          return;
+        }
+      } else {
+        stable = 0;
       }
-      if (tries < 30) { setTimeout(function () { pickSuggestion(part, n, tries + 1, sawItem); }, 150); }  // ~4.5s
-      else { toast('Line ' + n + ': in box, pick it by hand', false); }
+      if (tries < 24) { setTimeout(function () { pickSuggestion(part, n, tries + 1, stable); }, 150); }
+      else {
+        var seen = [];
+        document.querySelectorAll('[data-test-id*="downshift-autocomplete"]').forEach(function (x) {
+          if (x.offsetParent !== null) seen.push((x.textContent || '').trim().slice(0, 14));
+        });
+        toast('line ' + n + ' NO match; saw: ' + (seen.join(' | ') || 'none'), false);   // DIAG
+      }
     }
 
     function realClickRow(el) {
