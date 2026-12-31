@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.7
+// @version      2.8
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -132,28 +132,37 @@
       } catch (err) { toast('tick error: ' + err.message, false); }
     });
 
-    // click the first autocomplete suggestion, but only if it matches the
-    // part# we typed -- never the "Create ..." line, never a stale one.
-    function pickSuggestion(part, n, tries) {
-      var want = String(part).toUpperCase().replace(/[^A-Z0-9]/g, '');
-      // look at ALL autocomplete items (first-item + the rest), skip hidden/
-      // stale ones from the previous line, and click the VISIBLE match.
+    // find the VISIBLE matching suggestion for the part# we typed
+    // (never the "Create ..." line, never a hidden/stale menu from a prior line)
+    function findMatch(want) {
       var items = document.querySelectorAll('[data-test-id*="downshift-autocomplete"]');
       for (var i = 0; i < items.length; i++) {
         var el = items[i];
-        if (el.offsetParent === null) continue;                 // hidden/stale menu
+        if (el.offsetParent === null) continue;
         var txt = (el.textContent || '').trim();
-        if (!txt || /^Create/i.test(txt)) continue;             // never the Create line
+        if (!txt || /^Create/i.test(txt)) continue;
         var head = txt.split(' - ')[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (want && (head === want || head.indexOf(want) === 0 || want.indexOf(head) === 0)) {
-          ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
-            el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
-          });
-          toast('Line ' + n + ' <- ' + txt.slice(0, 30), true);
-          return;
-        }
+        if (want && (head === want || head.indexOf(want) === 0 || want.indexOf(head) === 0)) return el;
       }
-      if (tries < 24) { setTimeout(function () { pickSuggestion(part, n, tries + 1); }, 150); }  // wait up to ~3.6s
+      return null;
+    }
+
+    // Keep clicking the matching item each tick until the menu closes (= it
+    // was accepted). This beats the timing race where one click gets dropped
+    // mid re-render on the 2nd/3rd line.
+    function pickSuggestion(part, n, tries, sawItem) {
+      var want = String(part).toUpperCase().replace(/[^A-Z0-9]/g, '');
+      var el = findMatch(want);
+      if (el) {
+        sawItem = true;
+        ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
+          el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+        });
+      } else if (sawItem) {
+        toast('Line ' + n + ' <- ' + part, true);     // menu closed after we clicked = done
+        return;
+      }
+      if (tries < 30) { setTimeout(function () { pickSuggestion(part, n, tries + 1, sawItem); }, 150); }  // ~4.5s
       else { toast('Line ' + n + ': in box, pick it by hand', false); }
     }
 
