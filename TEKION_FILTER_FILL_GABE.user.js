@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.4
+// @version      2.5
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -104,8 +104,7 @@
         if (anchor < 0) { toast('Set an anchor first: Alt+right-click a line', false); return; }
         var n = anchor + counter;
         var row = rowByIndex(n);
-        toast('tick n=' + n + ' row=' + (row ? 'YES' : 'NO'), !!row);   // DIAG
-        if (!row) return;
+        if (!row) { toast('No line left to fill below the anchor', false); return; }
         counter++;
         row.scrollIntoView({ block: 'center' });
         realClickRow(row);
@@ -113,16 +112,38 @@
           try {
             var inp = row.querySelector('input[data-test-id*="partsTable-partSelect"]') ||
                       row.querySelector('input');
-            toast('box=' + (inp ? 'YES' : 'NO'), !!inp);              // DIAG
-            if (!inp) return;
+            if (!inp) { toast('Could not find the Select box on line ' + n, false); return; }
             inp.focus();
+            // double-click so the team Recon Clipboard pastes the part#
             ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick'].forEach(function (type) {
               inp.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
             });
+            // then pick the matching suggestion ourselves (reliably)
+            pickSuggestion(inp, n, 0);
           } catch (err) { toast('fill error: ' + err.message, false); }
         }, 250);
       } catch (err) { toast('tick error: ' + err.message, false); }
     });
+
+    // click the first autocomplete suggestion, but only if it matches the
+    // part# now in the box -- never the "Create ..." line, never a stale one.
+    function pickSuggestion(inp, n, tries) {
+      var want = (inp.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      var li = document.querySelector('[data-test-id="@tekion-parts-downshift-autocomplete-first-item"]');
+      var txt = li ? (li.textContent || '').trim() : '';
+      if (li && want && !/^Create/i.test(txt)) {
+        var head = txt.split(' - ')[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (head === want || head.indexOf(want) === 0 || want.indexOf(head) === 0) {
+          ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
+            li.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+          });
+          toast('Line ' + n + ' <- ' + txt.slice(0, 30), true);
+          return;
+        }
+      }
+      if (tries < 24) { setTimeout(function () { pickSuggestion(inp, n, tries + 1); }, 150); }  // wait up to ~3.6s
+      else { toast('Line ' + n + ': in box, pick it by hand', false); }
+    }
 
     function realClickRow(el) {
       ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
