@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.1
+// @version      2.2
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -51,9 +51,10 @@
   // =============== PARTSTECH SIDE: mirror a part grab as a tick ===============
   if (IS_PT) {
     document.addEventListener('contextmenu', function (e) {
-      // only when armed (same gate the team Navigator uses) and on a part#
-      try { if (sessionStorage.getItem('recon_clip_armed') !== '1') return; } catch (_) {}
-      if (!(e.target.closest && e.target.closest('span.css-1og29io'))) return;
+      if (!(e.target.closest && e.target.closest('span.css-1og29io'))) return;   // part# only
+      var armed = '?';
+      try { armed = sessionStorage.getItem('recon_clip_armed'); } catch (_) {}
+      toast('PT grab seen (armed=' + armed + ')', true);   // DIAG
       // don't interfere -- the team script still saves clip_part itself.
       // we just signal the Tekion tab that a new part was grabbed.
       GM_setValue('ff_tick', String(Date.now()));
@@ -99,6 +100,7 @@
 
     // each PartsTech grab advances one line and reuses the Recon Clipboard paste
     GM_addValueChangeListener('ff_tick', function () {
+      toast('TEK tick received (anchor=' + anchor + ')', true);   // DIAG
       if (anchor < 0) { toast('Set an anchor first: Alt+right-click a line', false); return; }
       var n = anchor + counter;
       var row = rowByIndex(n);
