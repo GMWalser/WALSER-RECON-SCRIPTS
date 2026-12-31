@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.2
+// @version      2.3
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -100,25 +100,28 @@
 
     // each PartsTech grab advances one line and reuses the Recon Clipboard paste
     GM_addValueChangeListener('ff_tick', function () {
-      toast('TEK tick received (anchor=' + anchor + ')', true);   // DIAG
-      if (anchor < 0) { toast('Set an anchor first: Alt+right-click a line', false); return; }
-      var n = anchor + counter;
-      var row = rowByIndex(n);
-      if (!row) { toast('No line left to fill below the anchor', false); return; }
-      counter++;                        // next grab goes to the next line down
-      row.scrollIntoView({ block: 'center' });
-      realClickRow(row);                // reveal/focus the Select box (like your click)
-      setTimeout(function () {
-        var inp = row.querySelector('input[data-test-id*="partsTable-partSelect"]') ||
-                  row.querySelector('input');
-        if (!inp) { toast('Could not find the Select box on line ' + n, false); return; }
-        inp.focus();
-        // trigger the SAME double-click your Recon Clipboard listens for:
-        ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick'].forEach(function (type) {
-          inp.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-        });
-        toast('Filling line ' + n + ' ...', true);
-      }, 250);                          // let the box render + clip_part sync across tabs
+      try {
+        if (anchor < 0) { toast('Set an anchor first: Alt+right-click a line', false); return; }
+        var n = anchor + counter;
+        var row = rowByIndex(n);
+        toast('tick n=' + n + ' row=' + (row ? 'YES' : 'NO'), !!row);   // DIAG
+        if (!row) return;
+        counter++;
+        row.scrollIntoView({ block: 'center' });
+        realClickRow(row);
+        setTimeout(function () {
+          try {
+            var inp = row.querySelector('input[data-test-id*="partsTable-partSelect"]') ||
+                      row.querySelector('input');
+            toast('box=' + (inp ? 'YES' : 'NO'), !!inp);              // DIAG
+            if (!inp) return;
+            inp.focus();
+            ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick'].forEach(function (type) {
+              inp.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+            });
+          } catch (err) { toast('fill error: ' + err.message, false); }
+        }, 250);
+      } catch (err) { toast('tick error: ' + err.message, false); }
     });
 
     function realClickRow(el) {
