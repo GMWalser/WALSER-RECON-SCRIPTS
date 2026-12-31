@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.9
+// @version      3.0
 // @author       Gabe
-// @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
+// @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- the script types each onto the anchor line and the next lines down. You confirm each with Enter (no auto-pick, so it can never land the wrong part). Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
 // @match        https://app.partstech.com/*
 // @grant        GM_setValue
@@ -13,20 +13,19 @@
 // ==/UserScript==
 
 // =====================================================================
-//  WHAT THIS DOES (and leans on your existing team scripts for)
+//  WHAT THIS DOES
 //  1. On Tekion: Alt + right-click the line where the first filter goes.
 //     That sets the "anchor" line and resets the counter.
 //  2. On PartsTech: right-click each part# the normal way (armed, green
-//     flash). That already saves the part# (team Recon Clipboard). This
-//     script also notices the grab and tells the Tekion tab to advance.
+//     flash). This script grabs the part# text and tells the Tekion tab.
 //  3. On Tekion: for each grab it opens the next line (anchor, then one
-//     down, then one more) and triggers the SAME double-click paste your
-//     Recon Clipboard already does -- which pastes the part# and picks the
-//     matching dropdown item for you.
+//     down, then one more), types the part# in, and leaves the dropdown
+//     open -- you confirm with Enter.
 //
-//  It never guesses a row on its own -- YOU set the anchor. One line per
-//  grab. It sends nothing anywhere. If it can't find a line or box, it
-//  shows a small note and leaves the screen alone.
+//  It does NOT auto-pick the dropdown, on purpose: Tekion's dropdown drops
+//  programmatic clicks, which could land the WRONG part. Typing + your Enter
+//  is reliable and safe. It never guesses a row -- YOU set the anchor. One
+//  line per grab. It sends nothing anywhere.
 //
 //  This is a separate, personal script. Not in the team bundle.
 // =====================================================================
@@ -99,7 +98,7 @@
       toast('Anchor set -> now right-click your parts in PartsTech', true);
     }, true);
 
-    // each PartsTech grab advances one line and reuses the Recon Clipboard paste
+    // each PartsTech grab advances one line and types the part# into it
     GM_addValueChangeListener('ff_tick', function () {
       try {
         if (anchor < 0) { toast('Set an anchor first: Alt+right-click a line', false); return; }
@@ -125,56 +124,15 @@
               setter.call(inp, part);
               inp.dispatchEvent(new Event('input', { bubbles: true }));
               inp.dispatchEvent(new Event('change', { bubbles: true }));
-              pickSuggestion(part, n, 0);
+              // reliable version: we type it into the right line and leave the
+              // dropdown open for you to confirm with Enter. We do NOT auto-pick
+              // (Tekion's dropdown drops programmatic clicks, risking wrong parts).
+              toast('Line ' + n + ': ' + part + ' - press Enter to confirm', true);
             }, 120);
           } catch (err) { toast('fill error: ' + err.message, false); }
         }, 250);
       } catch (err) { toast('tick error: ' + err.message, false); }
     });
-
-    // find the VISIBLE matching suggestion for the part# we typed
-    // (never the "Create ..." line, never a hidden/stale menu from a prior line)
-    function findMatch(want) {
-      var items = document.querySelectorAll('[data-test-id*="downshift-autocomplete"]');
-      for (var i = 0; i < items.length; i++) {
-        var el = items[i];
-        if (el.offsetParent === null) continue;
-        var txt = (el.textContent || '').trim();
-        if (!txt || /^Create/i.test(txt)) continue;
-        var head = txt.split(' - ')[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (want && (head === want || head.indexOf(want) === 0 || want.indexOf(head) === 0)) return el;
-      }
-      return null;
-    }
-
-    // wait for the matching item to be present and STABLE (there 2 checks in a
-    // row = menu settled), then click it ONCE. Diagnostic toasts report what
-    // happened so we can see find-vs-click on the line that fails.
-    function pickSuggestion(part, n, tries, stable) {
-      var want = String(part).toUpperCase().replace(/[^A-Z0-9]/g, '');
-      var el = findMatch(want);
-      if (el) {
-        stable = (stable || 0) + 1;
-        if (stable >= 2) {                              // menu has settled
-          el.scrollIntoView({ block: 'nearest' });
-          ['pointerover', 'pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
-            el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
-          });
-          toast('clicked line ' + n + ' (try ' + tries + ')', true);   // DIAG
-          return;
-        }
-      } else {
-        stable = 0;
-      }
-      if (tries < 24) { setTimeout(function () { pickSuggestion(part, n, tries + 1, stable); }, 150); }
-      else {
-        var seen = [];
-        document.querySelectorAll('[data-test-id*="downshift-autocomplete"]').forEach(function (x) {
-          if (x.offsetParent !== null) seen.push((x.textContent || '').trim().slice(0, 14));
-        });
-        toast('line ' + n + ' NO match; saw: ' + (seen.join(' | ') || 'none'), false);   // DIAG
-      }
-    }
 
     function realClickRow(el) {
       ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
