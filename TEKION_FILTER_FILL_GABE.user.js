@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      2.0
+// @version      2.1
 // @author       Gabe
 // @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- they drop onto the anchor line and the next lines down, reusing your Recon Clipboard paste to auto-pick the match. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
@@ -65,20 +65,24 @@
     var anchor = -1;      // row index of the first filter line
     var counter = 0;      // how many grabs filled since the anchor
 
+    // Tekion identifies elements by data-test-id (not id), so check both.
+    function rowKey(el) {
+      return (el.getAttribute && el.getAttribute('data-test-id')) || el.id || '';
+    }
     function findRow(node) {
       var el = node;
       while (el && el !== document) {
-        if (el.id && /requestTable-row-\d+$/.test(el.id)) return el;
+        if (/requestTable-row-\d+$/.test(rowKey(el))) return el;
         el = el.parentElement;
       }
       return null;
     }
     function rowIndex(row) {
-      var m = (row.id || '').match(/requestTable-row-(\d+)$/);
+      var m = rowKey(row).match(/requestTable-row-(\d+)$/);
       return m ? parseInt(m[1], 10) : -1;
     }
     function rowByIndex(n) {
-      return document.querySelector('[id$="requestTable-row-' + n + '"]');
+      return document.querySelector('[data-test-id$="requestTable-row-' + n + '"], [id$="requestTable-row-' + n + '"]');
     }
 
     // Alt + right-click a line = set the anchor
