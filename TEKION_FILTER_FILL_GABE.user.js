@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Walser Filter Fill = Alt+F (Gabe personal)
 // @namespace    walser-tekion-filter-fill-gabe
-// @version      3.1
+// @version      4.0
 // @author       Gabe
-// @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- the script types each onto the anchor line and the next lines down. You confirm each with Enter (no auto-pick, so it can never land the wrong part). Not in the team bundle. Install only on your machine.
+// @description  Personal-only. Alt+right-click a Tekion line to set the anchor, then right-click each part# in PartsTech -- the script types each onto the anchor line and the next lines down AND auto-picks the match (same proven match-then-click as the team Clipboard, so it never lands the wrong part). Alt+S = Save as Draft. Not in the team bundle. Install only on your machine.
 // @match        https://app.tekioncloud.com/*
 // @match        https://app.partstech.com/*
 // @grant        GM_setValue
@@ -19,13 +19,15 @@
 //  2. On PartsTech: right-click each part# the normal way (armed, green
 //     flash). This script grabs the part# text and tells the Tekion tab.
 //  3. On Tekion: for each grab it opens the next line (anchor, then one
-//     down, then one more), types the part# in, and leaves the dropdown
-//     open -- you confirm with Enter.
+//     down, then one more), types the part# in, and auto-picks the match.
+//  4. Alt+S saves the RO as Draft without reaching for the mouse.
 //
-//  It does NOT auto-pick the dropdown, on purpose: Tekion's dropdown drops
-//  programmatic clicks, which could land the WRONG part. Typing + your Enter
-//  is reliable and safe. It never guesses a row -- YOU set the anchor. One
-//  line per grab. It sends nothing anywhere.
+//  Auto-pick is SAFE here because it only clicks the first suggestion once
+//  that suggestion's part# actually matches what you grabbed (Tekion shows
+//  the previous row's suggestion for a moment first). If it never matches, it
+//  leaves the dropdown open for you. This is the same proven match-then-click
+//  the team Clipboard uses every day. It never guesses a row -- YOU set the
+//  anchor. One line per grab. It sends nothing anywhere.
 //
 //  This is a separate, personal script. Not in the team bundle.
 // =====================================================================
@@ -129,10 +131,11 @@
               setter.call(inp, part);
               inp.dispatchEvent(new Event('input', { bubbles: true }));
               inp.dispatchEvent(new Event('change', { bubbles: true }));
-              // reliable version: we type it into the right line and leave the
-              // dropdown open for you to confirm with Enter. We do NOT auto-pick
-              // (Tekion's dropdown drops programmatic clicks, risking wrong parts).
-              toast('Line ' + n + ': ' + part + ' - press Enter to confirm', true);
+              // Auto-pick, using the team Clipboard's PROVEN match-then-click:
+              // Tekion keeps showing the PREVIOUS row's suggestion for a moment,
+              // so we wait (up to ~4s) until the FIRST suggestion actually IS this
+              // part# before clicking it. If it never matches, we leave it for you.
+              pickWhenReady(part, n, 0);
             }, 120);
           } catch (err) { toast('fill error: ' + err.message, false); }
         }, 250);
@@ -144,5 +147,37 @@
         el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
       });
     }
+
+    // Proven match-then-click (ported from team Recon Clipboard v6.03).
+    // Only clicks the first suggestion once its part# matches `part`; never
+    // picks a different part. Gives up after ~4s and leaves it for you.
+    function pnKey(t) { return String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+    function pickWhenReady(part, n, tries) {
+      var want = pnKey(part);
+      var first = document.querySelector('[data-test-id="@tekion-parts-downshift-autocomplete-first-item"]');
+      var txt = first ? first.textContent.trim() : '';
+      if (first && /^Create/i.test(txt) && pnKey(txt).indexOf(want) !== -1) {
+        toast('Line ' + n + ': ' + part + ' not in database - finish manually', false);
+        return;
+      }
+      if (first && !/^Create/i.test(txt) && want && pnKey(txt.split(' - ')[0]).indexOf(want) !== -1) {
+        first.click();                               // the one match -> pick it
+        toast('Line ' + n + ': ' + part + ' picked', true);
+        return;
+      }
+      if (tries < 27) { setTimeout(function () { pickWhenReady(part, n, tries + 1); }, 150); return; }
+      toast('Line ' + n + ': ' + part + ' - not in list, pick it yourself', false);
+    }
+
+    // Alt+S = Save as Draft (hands stay on the keyboard)
+    document.addEventListener('keydown', function (e) {
+      if (!e.altKey || (e.key || '').toLowerCase() !== 's') return;
+      var btn = document.querySelector('button[data-test-id$="formFooter-tertiaryButton"]') ||
+                document.querySelector('button[data-test-id*="tertiaryButton"]');
+      if (!btn) { toast('Save as Draft button not found', false); return; }
+      e.preventDefault();
+      btn.click();
+      toast('Saved as Draft', true);
+    }, true);
   }
 })();
